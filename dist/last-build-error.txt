@@ -1,0 +1,3 @@
+=== ios build errors ===
+error: Multiple commands produce '/Users/runner/work/IOSBackUp/IOSBackUp/build/Build/Products/Release-iphoneos/PhonoSync.app/Info.plist'
+** BUILD FAILED **
