@@ -246,6 +246,13 @@ struct ContactsBackupPayload: Codable, Sendable {
     let contacts: [ContactBackupItem]
 }
 
+/// 通讯录授权状态（界面展示用）
+enum ContactsAuthorization {
+    case notDetermined
+    case denied
+    case authorized
+}
+
 enum ContactsBackup {
     static func requestAccess() async -> Bool {
         await withCheckedContinuation { continuation in
@@ -290,6 +297,27 @@ enum ContactsBackup {
             phoneCount: phoneCount,
             contacts: items
         )
+    }
+
+    /// 本机通讯录统计（联系人数量 / 电话号码数量）
+    struct LocalSummary: Sendable, Equatable {
+        let contactCount: Int
+        let phoneCount: Int
+    }
+
+    /// 当前通讯录权限（只读系统状态，不弹授权框）
+    static var authorization: ContactsAuthorization {
+        switch CNContactStore.authorizationStatus(for: .contacts) {
+        case .authorized: return .authorized
+        case .notDetermined: return .notDetermined
+        default: return .denied
+        }
+    }
+
+    /// 统计本机通讯录里的联系人 / 电话号码数量（需已授权；只读取，不上传）
+    static func localSummary() throws -> LocalSummary {
+        let payload = try collect(deviceName: "")
+        return LocalSummary(contactCount: payload.contactCount, phoneCount: payload.phoneCount)
     }
 
     private static func displayName(_ contact: CNContact) -> String {

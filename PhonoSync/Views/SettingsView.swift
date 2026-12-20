@@ -25,6 +25,7 @@ struct SettingsView: View {
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await state.refreshContactsInfo() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {
@@ -111,6 +112,11 @@ struct SettingsView: View {
 
     private var contactsSection: some View {
         Section {
+            Text(state.localContactsLine)
+                .font(.footnote)
+            Text(state.cloudContactsLine)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             Button {
                 state.backupContacts()
             } label: {

@@ -15,6 +15,7 @@ struct SyncHomeView: View {
                 }
                 progressCard
                 counterRow
+                contactsCard
                 actionRow
                 if let toast = state.toast {
                     banner(toast, color: .red)
@@ -25,7 +26,10 @@ struct SyncHomeView: View {
             .padding(16)
         }
         .background(Color(.systemGroupedBackground))
-        .refreshable { await state.verifyServer() }
+        .refreshable {
+            await state.verifyServer()
+            await state.refreshContactsInfo()
+        }
     }
 
     // ------------------------------------------------------------ 服务器
@@ -116,6 +120,40 @@ struct SyncHomeView: View {
             StatTile(title: "本地删除", value: "\(state.progress.localDeletedCount)")
             StatTile(title: "云端删除", value: "\(state.progress.cloudDeletedCount)")
         }
+    }
+
+    /// 通讯录备份：本机电话簿统计 + 服务器上已备份的概况
+    private var contactsCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("通讯录备份")
+                    .font(.subheadline.weight(.medium))
+                Spacer()
+                if state.contactsBusy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button("备份") {
+                        state.backupContacts()
+                    }
+                    .font(.caption)
+                }
+            }
+            Text(state.localContactsLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(state.cloudContactsLine)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if !state.contactsStatus.isEmpty {
+                Text(state.contactsStatus)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
     private var actionRow: some View {

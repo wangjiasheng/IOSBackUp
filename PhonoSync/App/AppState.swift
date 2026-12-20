@@ -13,6 +13,24 @@ struct UpdateCheckResponse: Decodable {
     let downloadUrl: String?
 }
 
+/// `GET /photobackup/api/contacts` 的响应：服务器上最近一次通讯录备份的概况
+struct CloudContactsReply: Decodable {
+    let status: String?
+    let exists: Bool?
+    let deviceName: String?
+    let savedAt: Int64?
+    let contactCount: Int?
+    let phoneCount: Int?
+}
+
+/// 服务器上已备份的通讯录概况（界面展示用）
+struct CloudContactsSummary: Equatable {
+    let contactCount: Int
+    let phoneCount: Int
+    let deviceName: String
+    let savedAtMillis: Int64
+}
+
 /// App 内升级提示（弹窗）
 struct UpdatePrompt: Identifiable {
     let id = UUID()
@@ -28,6 +46,13 @@ final class AppState: ObservableObject {
     @Published var progress = SyncProgress()
     @Published var contactsBusy = false
     @Published var contactsStatus: String = ""
+    /// 本机通讯录权限与统计（首页 / 设置页展示「本机电话簿」信息）
+    @Published var contactsAuth: ContactsAuthorization = .notDetermined
+    @Published var localContactsSummary: ContactsBackup.LocalSummary?
+    /// 服务器上已备份的通讯录概况（GET /photobackup/api/contacts）
+    @Published var cloudContacts: CloudContactsSummary?
+    @Published var cloudContactsLoaded = false
+    @Published var cloudContactsError: String = ""
     @Published var updatePrompt: UpdatePrompt?
     @Published var updateStatus: String = ""
     private var updateCheckInFlight = false
@@ -73,6 +98,7 @@ final class AppState: ObservableObject {
     func onAppear() async {
         // 更新检查独立于相册权限弹窗，启动即并行发起
         Task { await self.checkForUpdate() }
+        Task { await self.refreshContactsInfo() }
         access = await library.requestAccess()
         await refreshJournalStats()
         if settings.autoSyncOnOpen, !didAutoSync, isReady, access.canSync {
@@ -108,6 +134,8 @@ final class AppState: ObservableObject {
                 guard granted else {
                     await MainActor.run {
                         self.contactsBusy = false
+                        self.contactsAuth = .denied
+                        self.localContactsSummary = nil
                         self.contactsStatus = "没有通讯录权限：请到 设置 → 隐私与安全性 → 通讯录 里允许「相册同步」"
                     }
                     return
@@ -119,6 +147,16 @@ final class AppState: ObservableObject {
                 await MainActor.run {
                     self.contactsBusy = false
                     self.contactsStatus = "已备份 \(payload.contactCount) 位联系人、\(payload.phoneCount) 个电话号码"
+                    self.contactsAuth = .authorized
+                    self.localContactsSummary = ContactsBackup.LocalSummary(
+                        contactCount: payload.contactCount, phoneCount: payload.phoneCount
+                    )
+                    self.cloudContacts = CloudContactsSummary(
+                        contactCount: payload.contactCount, phoneCount: payload.phoneCount,
+                        deviceName: payload.deviceName, savedAtMillis: payload.savedAt
+                    )
+                    self.cloudContactsLoaded = true
+                    self.cloudContactsError = ""
                 }
             } catch {
                 await MainActor.run {
@@ -127,6 +165,77 @@ final class AppState: ObservableObject {
                 }
             }
         }
+    }
+
+    /// 刷新界面上的通讯录备份信息：本机通讯录统计（已授权才读，不主动弹授权框）+ 服务器上最近一次备份（GET /contacts）。
+    func refreshContactsInfo() async {
+        applyServerSettings()
+        contactsAuth = ContactsBackup.authorization
+        if contactsAuth == .authorized {
+            let summary = await Task.detached(priority: .utility) {
+                try? ContactsBackup.localSummary()
+            }.value
+            localContactsSummary = summary
+        } else {
+            localContactsSummary = nil
+        }
+        guard client.hasServer else {
+            cloudContacts = nil
+            cloudContactsLoaded = true
+            cloudContactsError = "请先在设置里填写用户名和服务器地址"
+            return
+        }
+        do {
+            let (data, _) = try await client.raw(method: "GET", path: "contacts", timeout: 20)
+            let reply = try JSONDecoder().decode(CloudContactsReply.self, from: data)
+            if reply.exists == true {
+                cloudContacts = CloudContactsSummary(
+                    contactCount: reply.contactCount ?? 0, phoneCount: reply.phoneCount ?? 0,
+                    deviceName: reply.deviceName ?? "", savedAtMillis: reply.savedAt ?? 0
+                )
+            } else {
+                cloudContacts = nil
+            }
+            cloudContactsError = ""
+        } catch {
+            cloudContacts = nil
+            cloudContactsError = error.localizedDescription
+        }
+        cloudContactsLoaded = true
+    }
+
+    /// 设置页 / 首页「本机通讯录」一行
+    var localContactsLine: String {
+        switch contactsAuth {
+        case .authorized:
+            if let s = localContactsSummary {
+                return "本机：\(s.contactCount) 位联系人 · \(s.phoneCount) 个电话号码"
+            }
+            return "本机：正在统计通讯录…"
+        case .notDetermined:
+            return "本机：还没读取过通讯录（点「备份」时会申请通讯录权限）"
+        case .denied:
+            return "本机：没有通讯录权限，请到 系统设置 → 隐私与安全性 → 通讯录 里允许「相册同步」"
+        }
+    }
+
+    /// 设置页 / 首页「服务器已备份」一行
+    var cloudContactsLine: String {
+        if !cloudContactsLoaded { return "服务器：正在查询已备份的通讯录…" }
+        if let c = cloudContacts {
+            let device = c.deviceName.isEmpty ? "" : "（\(c.deviceName)）"
+            return "服务器：已备份 \(c.contactCount) 位联系人 · \(c.phoneCount) 个电话号码 · \(Self.formatMillis(c.savedAtMillis))\(device)"
+        }
+        if !cloudContactsError.isEmpty { return "服务器：查询失败（\(cloudContactsError)）" }
+        return "服务器：还没有备份过通讯录"
+    }
+
+    private static func formatMillis(_ millis: Int64) -> String {
+        guard millis > 0 else { return "时间未知" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1000))
     }
 
     /// 检查服务器上是否有新版本（GET /appupdate/api/ipas/update），有则弹窗提示。
@@ -211,6 +320,7 @@ final class AppState: ObservableObject {
     func saveSettings() {
         applyServerSettings()
         Task { await verifyServer() }
+        Task { await refreshContactsInfo() }
     }
 
     func verifyServer() async {
