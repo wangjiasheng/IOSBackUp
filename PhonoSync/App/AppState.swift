@@ -364,6 +364,21 @@ final class AppState: ObservableObject {
         return URL(string: text)
     }
 
+    /// 云端原图/原视频地址（查看大图用，同样把用户名放在 user 查询参数里）。
+    func remoteContentURL(for photo: RemotePhoto) -> URL? {
+        let raw = photo.contentUrl.isEmpty ? photo.thumbUrl : photo.contentUrl
+        guard !raw.isEmpty else { return nil }
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") { return URL(string: raw) }
+        guard let server = BackupEndpoints.manual(settings.serverAddress),
+              let base = BackupEndpoints.base(from: server) else { return nil }
+        var text = raw.hasPrefix("/") ? base.absoluteString + raw : base.absoluteString + "/" + raw
+        let user = settings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !user.isEmpty, let encoded = user.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            text += (text.contains("?") ? "&" : "?") + "user=" + encoded
+        }
+        return URL(string: text)
+    }
+
     /// 从云端删除选中的照片（仅云端）。
     func deleteRemote(_ photos: [RemotePhoto]) async {
         applyServerSettings()

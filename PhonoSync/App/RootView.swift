@@ -258,6 +258,7 @@ struct LocalAlbumTabView: View {
     @State private var selecting = false
     @State private var selected = Set<String>()
     @State private var confirmDelete = false
+    @State private var viewer: PBViewerItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -308,6 +309,7 @@ struct LocalAlbumTabView: View {
             Button("删除本地", role: .destructive) { deleteSelected() }
             Button("取消", role: .cancel) {}
         }
+        .fullScreenCover(item: $viewer) { item in PBViewerOverlay(item: item) }
     }
 
     private var dayGroups: [PBDayGroup<PHAsset>] {
@@ -341,7 +343,13 @@ struct LocalAlbumTabView: View {
                            uploading: uploading, progress: state.progress.overallFraction) {
             LocalThumbView(asset: asset)
         }
-        .onTapGesture { if selecting { toggle(asset.localIdentifier) } }
+        .onTapGesture {
+            if selecting {
+                toggle(asset.localIdentifier)
+            } else {
+                viewer = PBViewerItem(id: asset.localIdentifier, title: "", asset: asset, remote: nil)
+            }
+        }
         .onLongPressGesture { selecting = true; selected.insert(asset.localIdentifier) }
     }
 
@@ -411,6 +419,7 @@ struct RemoteAlbumTabView: View {
     @State private var selecting = false
     @State private var selected = Set<String>()
     @State private var confirmDelete = false
+    @State private var viewer: PBViewerItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -465,6 +474,7 @@ struct RemoteAlbumTabView: View {
             }
             Button("取消", role: .cancel) {}
         }
+        .fullScreenCover(item: $viewer) { item in PBViewerOverlay(item: item) }
     }
 
     private var dayGroups: [PBDayGroup<RemotePhoto>] {
@@ -491,8 +501,85 @@ struct RemoteAlbumTabView: View {
         .onTapGesture {
             if selecting {
                 if selected.contains(photo.id) { selected.remove(photo.id) } else { selected.insert(photo.id) }
+            } else {
+                viewer = PBViewerItem(id: photo.id, title: photo.name, asset: nil, remote: photo)
             }
         }
         .onLongPressGesture { selecting = true; selected.insert(photo.id) }
+    }
+}
+
+// MARK: - 全屏查看（点击 item 打开）
+
+private struct PBViewerItem: Identifiable {
+    let id: String
+    let title: String
+    let asset: PHAsset?
+    let remote: RemotePhoto?
+}
+
+private struct PBViewerOverlay: View {
+    @EnvironmentObject private var state: AppState
+    @Environment(\.dismiss) private var dismiss
+    let item: PBViewerItem
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.ignoresSafeArea()
+            if let asset = item.asset {
+                PBLargeAssetView(asset: asset).ignoresSafeArea()
+            } else if let remote = item.remote, let url = state.remoteContentURL(for: remote) {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFit().ignoresSafeArea()
+                    } else if phase.error != nil {
+                        VStack(spacing: 8) {
+                            Image(systemName: "photo").font(.largeTitle).foregroundStyle(.white.opacity(0.6))
+                            Text("无法加载").font(.caption).foregroundStyle(.white.opacity(0.6))
+                        }
+                    } else {
+                        ProgressView().tint(.white)
+                    }
+                }
+            }
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(12)
+                    .background(Color.black.opacity(0.45))
+                    .clipShape(Circle())
+            }
+            .padding(.top, 14).padding(.leading, 16)
+        }
+    }
+}
+
+private struct PBLargeAssetView: View {
+    let asset: PHAsset
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color.black
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                ProgressView().tint(.white)
+            }
+        }
+        .task(id: asset.localIdentifier) {
+            let loaded: UIImage? = await withCheckedContinuation { continuation in
+                let options = PHImageRequestOptions()
+                options.deliveryMode = .highQualityFormat
+                options.resizeMode = .fast
+                options.isNetworkAccessAllowed = true
+                PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 1600, height: 1600),
+                                                      contentMode: .aspectFit, options: options) { result, _ in
+                    continuation.resume(returning: result)
+                }
+            }
+            await MainActor.run { image = loaded }
+        }
     }
 }
