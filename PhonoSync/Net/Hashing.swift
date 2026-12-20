@@ -8,20 +8,20 @@ enum Hashing {
     /// 服务端用它做同一用户内的去重（32 位小写十六进制）
     static func md5Hex(of url: URL) throws -> String {
         var hasher = Insecure.MD5()
-        try forEachChunk(of: url) { hasher.update($0) }
+        try forEachChunk(of: url) { hasher.update(data: $0) }
         return hex(Data(hasher.finalize()))
     }
 
     /// 服务端照片 id 就是内容的 sha256
     static func sha256Hex(of url: URL) throws -> String {
         var hasher = SHA256()
-        try forEachChunk(of: url) { hasher.update($0) }
+        try forEachChunk(of: url) { hasher.update(data: $0) }
         return hex(Data(hasher.finalize()))
     }
 
     static func md5Hex(of data: Data) -> String {
         var hasher = Insecure.MD5()
-        hasher.update(data)
+        hasher.update(data: data)
         return hex(Data(hasher.finalize()))
     }
 

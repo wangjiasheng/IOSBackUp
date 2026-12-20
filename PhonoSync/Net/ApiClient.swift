@@ -1,4 +1,5 @@
 import Foundation
+import PhonoSyncCore
 
 /// 接口层错误：把服务端的 `{"status":"error|deleted","message":"…"}` 原样带出来。
 struct ApiFailure: LocalizedError {
@@ -44,7 +45,7 @@ final class ApiClient {
             self.session = session
         } else {
             let config = URLSessionConfiguration.default
-            config.timeoutIntervalForRequest = defaultTimeout
+            config.timeoutIntervalForRequest = Self.defaultTimeout
             config.timeoutIntervalForResource = 3600
             config.waitsForConnectivity = false
             self.session = URLSession(configuration: config)

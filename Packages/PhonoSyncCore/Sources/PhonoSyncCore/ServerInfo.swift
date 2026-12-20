@@ -79,7 +79,7 @@ public struct ServiceEndpoint: Codable, Equatable, Sendable {
 ///
 /// 与 Android 客户端 `PhotoApi` 的行为一致：优先用服务清单里 `photobackup` 的 url，
 /// 清单缺失（手动填写/缓存地址）时退化为 `baseUrl + /photobackup/api`。
-public enum BackupApi {
+public enum BackupEndpoints {
     public static let serviceId = "photobackup"
     public static let fallbackContext = "/photobackup"
     public static let fallbackApi = "/api"

@@ -65,7 +65,7 @@ final class AppState: ObservableObject {
 
     /// 把设置里的地址/用户名同步到网络层。
     func applyServerSettings() {
-        let base = BackupApi.manual(settings.serverAddress).flatMap { BackupApi.base(from: $0) }
+        let base = BackupEndpoints.manual(settings.serverAddress).flatMap { BackupEndpoints.base(from: $0) }
         client.configure(base: base, userName: settings.userName.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
@@ -82,7 +82,7 @@ final class AppState: ObservableObject {
             return
         }
         do {
-            let info = try api.ping()
+            let info = try await api.ping()
             serverOnline = true
             serverStatus = "已连接 · v\(info.version) · 分片 \(ByteCountFormatter.string(fromByteCount: info.chunkSize, countStyle: .file))"
         } catch {

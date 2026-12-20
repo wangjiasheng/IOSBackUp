@@ -102,31 +102,31 @@ final class ApiDecodingTests: XCTestCase {
         """.data(using: .utf8)!
         let server = try JSONDecoder().decode(ServerInfo.self, from: json)
         XCTAssertEqual(server.services.count, 2)
-        XCTAssertEqual(BackupApi.base(from: server)?.absoluteString, "http://192.168.0.116:8080/photobackup/api/")
+        XCTAssertEqual(BackupEndpoints.base(from: server)?.absoluteString, "http://192.168.0.116:8080/photobackup/api/")
     }
 
     func test_服务清单缺失时退化到默认上下文() throws {
         let server = ServerInfo(name: "manual", ip: "192.168.0.116", port: 8080)
         XCTAssertTrue(server.services.isEmpty)
-        XCTAssertEqual(BackupApi.base(from: server)?.absoluteString, "http://192.168.0.116:8080/photobackup/api/")
+        XCTAssertEqual(BackupEndpoints.base(from: server)?.absoluteString, "http://192.168.0.116:8080/photobackup/api/")
     }
 
     func test_手工地址解析() {
         XCTAssertEqual(
-            BackupApi.manual("http://192.168.0.116:8080").flatMap { BackupApi.base(from: $0) }?.absoluteString,
+            BackupEndpoints.manual("http://192.168.0.116:8080").flatMap { BackupEndpoints.base(from: $0) }?.absoluteString,
             "http://192.168.0.116:8080/photobackup/api/"
         )
         XCTAssertEqual(
-            BackupApi.manual("192.168.0.116:8080")?.port, 8080
+            BackupEndpoints.manual("192.168.0.116:8080")?.port, 8080
         )
         XCTAssertEqual(
-            BackupApi.manual("192.168.0.116")?.port, 8080
+            BackupEndpoints.manual("192.168.0.116")?.port, 8080
         )
         XCTAssertEqual(
-            BackupApi.manual("192.168.0.116:8080/photobackup/api")
-                .flatMap { BackupApi.base(from: $0) }?.absoluteString,
+            BackupEndpoints.manual("192.168.0.116:8080/photobackup/api")
+                .flatMap { BackupEndpoints.base(from: $0) }?.absoluteString,
             "http://192.168.0.116:8080/photobackup/api" + "/"
         )
-        XCTAssertNil(BackupApi.manual("   "))
+        XCTAssertNil(BackupEndpoints.manual("   "))
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import PhonoSyncCore
 
 /// 服务器地址发现：先用 UDP 广播问 `/discovery`，不通再按用户填的地址直接探 HTTP。
 ///
@@ -58,7 +59,7 @@ final class DiscoveryClient {
 
     /// 直接访问 `http://host:port/discovery/api/info`，用于手工填写地址时的校验。
     func probe(address: String) async throws -> ServerInfo {
-        guard let manual = BackupApi.manual(address) else {
+        guard let manual = BackupEndpoints.manual(address) else {
             throw ApiError.badResponse("地址格式不正确")
         }
         let root = manual.baseUrl

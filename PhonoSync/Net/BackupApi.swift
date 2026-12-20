@@ -156,7 +156,12 @@ final class BackupApi {
         fileURL: URL, meta: UploadMeta, size: Int64, md5: String,
         chunkSize: Int64, prepared: UploadInitReply?
     ) async throws -> UploadOutcome {
-        let initReply = try prepared ?? initiate(meta: meta, size: size, chunkSize: chunkSize)
+        let initReply: UploadInitReply
+        if let prepared {
+            initReply = prepared
+        } else {
+            initReply = try await initiate(meta: meta, size: size, chunkSize: chunkSize)
+        }
         if initReply.isDuplicate {
             return UploadOutcome(cloudId: initReply.id, md5: initReply.md5, duplicate: true, storedSize: initReply.size)
         }
