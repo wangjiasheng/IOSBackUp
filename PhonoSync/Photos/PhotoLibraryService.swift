@@ -425,7 +425,7 @@ enum ContactsBackup {
                 if !missing.isEmpty, let mutable = contact.mutableCopy() as? CNMutableContact {
                     for number in missing {
                         mutable.phoneNumbers.append(CNLabeledValue(
-                            label: CNLabelPhoneNumberOther, value: CNPhoneNumber(stringValue: number)
+                            label: CNLabelOther, value: CNPhoneNumber(stringValue: number)
                         ))
                     }
                     save.update(mutable)
@@ -437,7 +437,7 @@ enum ContactsBackup {
                 created.phoneNumbers = numbers.map {
                     CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: $0))
                 }
-                save.add(created)
+                save.add(created, toContainerWithIdentifier: nil)
                 createdContacts += 1
                 addedNumbers += numbers.count
             }

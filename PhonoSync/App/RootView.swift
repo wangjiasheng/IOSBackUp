@@ -75,7 +75,7 @@ struct LocalAlbumTabView: View {
 
                 modeBanner
                 if !state.access.canSync {
-                    Text(state.access == .denied ? "未获得相册权限，请在系统设置里允许访问照片" : "相册权限不足")
+                    Text(permissionHint)
                         .font(.caption)
                         .foregroundStyle(.orange)
                         .padding(8)
@@ -148,6 +148,19 @@ struct LocalAlbumTabView: View {
                 Button("删除本地", role: .destructive) { deleteSelected() }
                 Button("取消", role: .cancel) {}
             }
+        }
+    }
+
+    private var permissionHint: String {
+        switch state.access {
+        case .denied:
+            return "未获得相册权限，请在系统设置里允许访问照片"
+        case .limited:
+            return "只授权了部分照片，其余照片无法备份/同步，请在系统设置里改为完全访问"
+        case .notDetermined:
+            return "正在申请相册权限…"
+        default:
+            return "相册权限不足"
         }
     }
 
@@ -328,7 +341,6 @@ struct RemoteAlbumTabView: View {
             .navigationTitle("云端照片")
             .navigationBarTitleDisplayMode(.inline)
             .task {
-                let _ = state.remoteThumbURL // keep state access
                 await state.verifyServer()
                 await state.loadRemote()
             }
