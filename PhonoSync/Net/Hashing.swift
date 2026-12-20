@@ -25,6 +25,24 @@ enum Hashing {
         return hex(Data(hasher.finalize()))
     }
 
+    /// 流式算文件 `[start, end)` 区间的 MD5：整体校验不一致时逐区间比对 / 二分定位用。
+    static func md5Hex(of url: URL, start: Int64, end: Int64) throws -> String {
+        var hasher = Insecure.MD5()
+        guard end > start else { return hex(Data(hasher.finalize())) }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(start))
+        var remaining = end - start
+        while remaining > 0 {
+            let want = Int(min(Int64(blockBytes), remaining))
+            let chunk = try handle.read(upToCount: want) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+            remaining -= Int64(chunk.count)
+        }
+        return hex(Data(hasher.finalize()))
+    }
+
     private static func hex(_ bytes: Data) -> String {
         bytes.map { String(format: "%02x", $0) }.joined()
     }

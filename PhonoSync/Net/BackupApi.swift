@@ -193,13 +193,89 @@ final class BackupApi {
             try Task.checkCancellation()
         }
 
-        let (completePayload, _) = try await client.postRaw(
-            path: "upload/complete",
-            form: ["uploadId": session.uploadId, "md5": md5],
-            timeout: 600
+        let result = try await completeOrRepair(
+            fileURL: fileURL, uploadId: session.uploadId, md5: md5,
+            chunkSize: effectiveChunk, totalSize: session.totalSize
         )
-        let result = try JSONDecoder().decode(UploadResult.self, from: completePayload)
         return UploadOutcome(cloudId: result.id, md5: result.md5, duplicate: result.duplicate, storedSize: result.size)
+    }
+
+    /// 完成上传；若服务端整体 MD5 校验不一致（或分片没覆盖完整文件），照安卓端做法：
+    /// 逐片比对本地与服务端区间 MD5，对不一致的片再用二分法定位到具体偏移，只重传那几片后重新 complete。
+    private func completeOrRepair(
+        fileURL: URL, uploadId: String, md5: String, chunkSize: Int64, totalSize: Int64
+    ) async throws -> UploadResult {
+        do {
+            return try await client.post(
+                UploadResult.self, path: "upload/complete",
+                form: ["uploadId": uploadId, "md5": md5], timeout: 600
+            )
+        } catch let failure as ApiFailure where failure.statusCode == 400
+            && (failure.message.contains("内容校验失败") || failure.message.contains("覆盖完整文件")) {
+            try await repairInconsistentChunks(fileURL: fileURL, uploadId: uploadId, chunkSize: chunkSize, totalSize: totalSize)
+            return try await client.post(
+                UploadResult.self, path: "upload/complete",
+                form: ["uploadId": uploadId, "md5": md5], timeout: 600
+            )
+        }
+    }
+
+    private func repairInconsistentChunks(fileURL: URL, uploadId: String, chunkSize: Int64, totalSize: Int64) async throws {
+        let size = ChunkPlanner.clamp(chunkSize: chunkSize)
+        var broken: [Int64] = []
+        var seen = Set<Int64>()
+        var start: Int64 = 0
+        while start < totalSize {
+            let end = min(start + size, totalSize)
+            let same = try await rangeMatches(fileURL: fileURL, uploadId: uploadId, start: start, end: end)
+            if !same {
+                let offset = try await bisectInconsistent(
+                    fileURL: fileURL, uploadId: uploadId, from: start, to: end, chunkSize: size, totalSize: totalSize
+                )
+                if seen.insert(offset).inserted {
+                    broken.append(offset)
+                }
+            }
+            start = end
+            try Task.checkCancellation()
+        }
+        for offset in broken {
+            let length = min(size, totalSize - offset)
+            guard length > 0 else { continue }
+            let bytes = try Self.readBytes(of: fileURL, range: ByteRange(start: offset, end: offset + length))
+            _ = try await client.postBytes(
+                path: "upload/chunk", query: ["uploadId": uploadId, "offset": "\(offset)"],
+                bytes: bytes, timeout: 300
+            )
+            try Task.checkCancellation()
+        }
+    }
+
+    /// 二分定位（与安卓端 BackupManager.bisect 同逻辑）：比较 [left, mid) 前半段，
+    /// 不一致 → 该半段所在的整片就是坏片，直接返回片起点；一致 → 区间缩到后半段继续。
+    private func bisectInconsistent(
+        fileURL: URL, uploadId: String, from a: Int64, to b: Int64, chunkSize: Int64, totalSize: Int64
+    ) async throws -> Int64 {
+        var left = a
+        var right = b
+        while right - left >= chunkSize {
+            let mid = (left + right) / 2
+            let same = try await rangeMatches(fileURL: fileURL, uploadId: uploadId, start: left, end: mid)
+            if !same {
+                return left - (left % chunkSize)
+            }
+            left = mid
+        }
+        return min(max(left - (left % chunkSize), 0), max(0, totalSize - 1))
+    }
+
+    private func rangeMatches(fileURL: URL, uploadId: String, start: Int64, end: Int64) async throws -> Bool {
+        let local = try Hashing.md5Hex(of: fileURL, start: start, end: end)
+        let reply: RangeMd5Reply = try await client.get(
+            RangeMd5Reply.self, path: "upload/range-md5",
+            query: ["uploadId": uploadId, "start": "\(start)", "end": "\(end)"]
+        )
+        return local.caseInsensitiveCompare(reply.md5) == .orderedSame
     }
 
     // ------------------------------------------------------------ 下载 / 删除

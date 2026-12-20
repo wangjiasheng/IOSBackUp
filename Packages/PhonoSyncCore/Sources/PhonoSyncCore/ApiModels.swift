@@ -263,6 +263,14 @@ public struct UploadInitReply: Codable, Equatable, Sendable {
     }
 }
 
+/// `GET api/upload/range-md5` 的响应：目标文件 `[start, end)` 区间的 MD5（逐区间比对 / 二分定位用）
+public struct RangeMd5Reply: Codable, Equatable, Sendable {
+    public let status: String
+    public let start: Int64
+    public let end: Int64
+    public let md5: String
+}
+
 /// `POST api/photos/query` 的响应
 public struct Md5QueryResult: Codable, Equatable, Sendable {
     public struct Item: Codable, Equatable, Sendable {
