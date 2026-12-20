@@ -15,7 +15,37 @@ final class AppSettings: ObservableObject {
         static let deleteCloudWhenLocalGone = "sync.deleteCloudWhenLocalGone"
         static let chunkSize = "sync.chunkSize"
         static let autoSyncOnOpen = "sync.autoSyncOnOpen"
+        static let autoBackupEnabled = "mode.autoBackupEnabled"
+        static let syncEnabled = "mode.syncEnabled"
     }
+
+    /** 备份（自动备份）默认打开；同步默认关闭，两者互斥。 */
+    @Published var autoBackupEnabled: Bool {
+        didSet {
+            defaults.set(autoBackupEnabled, forKey: Key.autoBackupEnabled)
+            if autoBackupEnabled && syncEnabled && !switchingMode {
+                switchingMode = true
+                syncEnabled = false
+                switchingMode = false
+            }
+        }
+    }
+
+    /** 同步模式：打开时关闭自动备份（互斥）。 */
+    @Published var syncEnabled: Bool {
+        didSet {
+            defaults.set(syncEnabled, forKey: Key.syncEnabled)
+            if syncEnabled && autoBackupEnabled && !switchingMode {
+                switchingMode = true
+                autoBackupEnabled = false
+                switchingMode = false
+            }
+        }
+    }
+
+    /// 临时标记：本次 SyncEngine 只上传（备份模式），不下载/不删除。
+    var backupOnlyRun = false
+    private var switchingMode = false
 
     private let defaults: UserDefaults
 
@@ -40,6 +70,8 @@ final class AppSettings: ObservableObject {
         deleteLocalWhenCloudGone = (defaults.object(forKey: Key.deleteLocalWhenCloudGone) as? Bool) ?? true
         deleteCloudWhenLocalGone = (defaults.object(forKey: Key.deleteCloudWhenLocalGone) as? Bool) ?? true
         autoSyncOnOpen = (defaults.object(forKey: Key.autoSyncOnOpen) as? Bool) ?? true
+        autoBackupEnabled = (defaults.object(forKey: Key.autoBackupEnabled) as? Bool) ?? true
+        syncEnabled = (defaults.object(forKey: Key.syncEnabled) as? Bool) ?? false
         chunkSize = (defaults.object(forKey: Key.chunkSize) as? Int) ?? 0
 
         if let existing = defaults.string(forKey: Key.deviceId), !existing.isEmpty {
@@ -61,7 +93,15 @@ final class AppSettings: ObservableObject {
     var isReady: Bool { !userName.trimmed.isEmpty && !serverAddress.trimmed.isEmpty }
 
     var plannerOptions: SyncPlanner.Options {
-        SyncPlanner.Options(
+        if backupOnlyRun {
+            // 备份模式：只把手机独有照片上传到服务器，不下载、不删除
+            return SyncPlanner.Options(
+                downloadFromCloud: false,
+                deleteLocalWhenCloudGone: false,
+                deleteCloudWhenLocalGone: false
+            )
+        }
+        return SyncPlanner.Options(
             downloadFromCloud: downloadFromCloud,
             deleteLocalWhenCloudGone: deleteLocalWhenCloudGone,
             deleteCloudWhenLocalGone: deleteCloudWhenLocalGone

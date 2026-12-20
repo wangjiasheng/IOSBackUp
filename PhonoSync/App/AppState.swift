@@ -55,6 +55,19 @@ final class AppState: ObservableObject {
     @Published var cloudContactsError: String = ""
     @Published var updatePrompt: UpdatePrompt?
     @Published var updateStatus: String = ""
+    /// 本地相册里已映射（已备份/已同步）的资源 id，用于相册页角标
+    @Published var mappedLocalIds: Set<String> = []
+    /// 云端相册列表
+    @Published var remotePhotos: [RemotePhoto] = []
+    @Published var remoteLoading = false
+    @Published var remoteError: String = ""
+    /// 备份 / 同步状态文案（设置页分别显示在对应卡片里）
+    @Published var autoBackupStatus: String = "备份已开启"
+    @Published var syncStatusText: String = "同步已关闭"
+    @Published var runningMode: RunMode = .none
+    @Published var diskPing: PingInfo?
+
+    enum RunMode { case none, backup, sync }
     private var updateCheckInFlight = false
     private var promptedUpdateBuild: String?
     @Published var lastReport: SyncReport?
@@ -101,7 +114,13 @@ final class AppState: ObservableObject {
         Task { await self.refreshContactsInfo() }
         access = await library.requestAccess()
         await refreshJournalStats()
-        if settings.autoSyncOnOpen, !didAutoSync, isReady, access.canSync {
+        if settings.syncEnabled {
+            syncEnabledNow()
+        } else if settings.autoBackupEnabled, !didAutoSync, isReady, access.canSync {
+            // 备份模式默认打开：打开 App 时只把手机独有新照片上传到服务器
+            didAutoSync = true
+            backupNow()
+        } else if settings.autoSyncOnOpen, !didAutoSync, isReady, access.canSync {
             didAutoSync = true
             syncNow()
         }
@@ -307,6 +326,56 @@ final class AppState: ObservableObject {
         let journal = await journalStore.current()
         journalCount = journal.count
         journalBytes = journal.mappedBytes
+        var ids = Set<String>()
+        for key in journal.entries.keys { ids.insert(key) }
+        mappedLocalIds = ids
+    }
+
+    /// 拉取云端相册列表（云端页用）。
+    func loadRemote() async {
+        guard !remoteLoading else { return }
+        applyServerSettings()
+        guard client.hasServer else {
+            remoteError = "请先在设置里填写用户名和服务器地址"
+            return
+        }
+        remoteLoading = true
+        remoteError = ""
+        do {
+            remotePhotos = try await api.snapshot(includeTombstones: false).photos
+        } catch {
+            remoteError = "加载云端照片失败：\(error.localizedDescription)"
+        }
+        remoteLoading = false
+    }
+
+    /// 云端缩略图地址（AsyncImage 不能带自定义请求头，用户名放到 user 查询参数里）。
+    func remoteThumbURL(for photo: RemotePhoto) -> URL? {
+        let raw = photo.thumbUrl.isEmpty ? photo.contentUrl : photo.thumbUrl
+        guard !raw.isEmpty else { return nil }
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") { return URL(string: raw) }
+        guard let server = BackupEndpoints.manual(settings.serverAddress),
+              let base = BackupEndpoints.base(from: server) else { return nil }
+        var text = raw.hasPrefix("/") ? base.absoluteString + raw : base.absoluteString + "/" + raw
+        let user = settings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !user.isEmpty, let encoded = user.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            text += (text.contains("?") ? "&" : "?") + "user=" + encoded
+        }
+        return URL(string: text)
+    }
+
+    /// 从云端删除选中的照片（仅云端）。
+    func deleteRemote(_ photos: [RemotePhoto]) async {
+        applyServerSettings()
+        guard client.hasServer, !photos.isEmpty else { return }
+        let items = photos.map { PendingRemoteDelete(cloudId: $0.id, userId: $0.userId) }
+        do {
+            _ = try await api.batchDelete(items)
+            let removed = Set(photos.map { $0.id })
+            remotePhotos = remotePhotos.filter { !removed.contains($0.id) }
+        } catch {
+            remoteError = "云端删除失败：\(error.localizedDescription)"
+        }
     }
 
     // ------------------------------------------------------------ 服务器
@@ -332,6 +401,7 @@ final class AppState: ObservableObject {
         }
         do {
             let info = try await api.ping()
+            diskPing = info
             serverOnline = true
             serverStatus = "已连接 · v\(info.version) · 分片 \(ByteCountFormatter.string(fromByteCount: info.chunkSize, countStyle: .file))"
         } catch {
@@ -384,7 +454,22 @@ final class AppState: ObservableObject {
 
     // ------------------------------------------------------------ 同步
 
+    /// 备份模式（只上传手机独有新照片到服务器）。
+    func backupNow() {
+        runEngine(backup: true)
+    }
+
+    /// 同步模式（开关打开时执行：双向同步 + 通讯录合并）。
+    func syncEnabledNow() {
+        runEngine(backup: false)
+    }
+
+    /// 手动「开始同步」按钮：完整双向同步。
     func syncNow() {
+        runEngine(backup: false)
+    }
+
+    private func runEngine(backup: Bool) {
         guard syncTask == nil else { return }
         guard client.hasServer else {
             toast = "请先在设置里填写用户名和服务器地址"
@@ -392,9 +477,13 @@ final class AppState: ObservableObject {
         }
         guard access.canSync else {
             toast = "相册权限不足：请在系统设置里允许访问「所有照片」"
+            if backup { autoBackupStatus = "备份失败：没有相册权限" } else { syncStatusText = "同步失败：没有相册权限" }
             return
         }
         applyServerSettings()
+        settings.backupOnlyRun = backup
+        runningMode = backup ? .backup : .sync
+        if backup { autoBackupStatus = "正在备份（只上传新照片）…" } else { syncStatusText = "正在同步…" }
         progress = SyncProgress()
         issues = []
         toast = nil
@@ -416,15 +505,39 @@ final class AppState: ObservableObject {
                 }
             }
             let report = await engine.run()
+            var contactLine = ""
+            if !backup {
+                contactLine = await ContactsBackup.mergeWithServer(api: self.client, deviceName: self.settings.deviceName)
+            }
             await MainActor.run { [weak self] in
                 UIApplication.shared.isIdleTimerDisabled = false
                 guard let self else { return }
+                self.settings.backupOnlyRun = false
+                self.runningMode = .none
                 self.lastReport = report
                 self.issues = report.issues
                 self.progress = SyncProgress()
                 self.progress.phase = report.cancelled ? .cancelled : (report.fatalMessage == nil ? .finished : .failed)
                 self.progress.lastMessage = report.fatalMessage ?? report.summaryText
                 self.syncTask = nil
+                let detail = report.summaryText + (contactLine.isEmpty ? "" : "；" + contactLine)
+                if backup {
+                    if report.cancelled {
+                        self.autoBackupStatus = "备份已取消"
+                    } else if let fatal = report.fatalMessage {
+                        self.autoBackupStatus = "备份失败：\(fatal)"
+                    } else {
+                        self.autoBackupStatus = "备份完成：\(report.summaryText)"
+                    }
+                } else {
+                    if report.cancelled {
+                        self.syncStatusText = "同步已取消"
+                    } else if let fatal = report.fatalMessage {
+                        self.syncStatusText = "同步失败：\(fatal)"
+                    } else {
+                        self.syncStatusText = "同步完成：\(detail)"
+                    }
+                }
                 if let fatal = report.fatalMessage {
                     self.toast = fatal
                 }

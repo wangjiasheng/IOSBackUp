@@ -332,4 +332,141 @@ enum ContactsBackup {
         }
         return name
     }
+
+    private static func normalizePhone(_ value: String) -> String {
+        return value.filter { $0.isNumber || $0 == "+" }
+    }
+
+    /// 同步模式下的通讯录合并：本地号码在前，服务器独有号码追加为第 2、3… 个；
+    /// 结果回写手机通讯录并上传到服务器（与 Android 端规则一致）。
+    static func mergeWithServer(api: ApiClient, deviceName: String) async -> String {
+        guard CNContactStore.authorizationStatus(for: .contacts) == .authorized else {
+            return "通讯录未授权，未合并"
+        }
+        var serverByName: [String: [String]] = [:]
+        if let (data, _) = try? await api.raw(method: "GET", path: "contacts"),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let array = obj["contacts"] as? [[String: Any]] {
+            for item in array {
+                let name = (item["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { continue }
+                var list = serverByName[name] ?? []
+                for raw in (item["phones"] as? [String]) ?? [] {
+                    let number = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !number.isEmpty && !list.contains(where: { normalizePhone($0) == normalizePhone(number) }) {
+                        list.append(number)
+                    }
+                }
+                serverByName[name] = list
+            }
+        }
+
+        let store = CNContactStore()
+        let keys: [CNKeyDescriptor] = [
+            CNContactIdentifierKey as CNKeyDescriptor,
+            CNContactGivenNameKey as CNKeyDescriptor,
+            CNContactFamilyNameKey as CNKeyDescriptor,
+            CNContactOrganizationNameKey as CNKeyDescriptor,
+            CNContactNicknameKey as CNKeyDescriptor,
+            CNContactPhoneNumbersKey as CNKeyDescriptor
+        ]
+        let request = CNContactFetchRequest(keysToFetch: keys)
+        var contacts: [CNContact] = []
+        do {
+            try store.enumerateContacts(with: request) { contact, _ in
+                contacts.append(contact)
+            }
+        } catch {
+            return "通讯录读取失败"
+        }
+        var localByName: [String: [String]] = [:]
+        var firstContactByName: [String: CNContact] = [:]
+        var existingByContact: [String: Set<String>] = [:]
+        for contact in contacts {
+            let name = displayName(contact)
+            guard !name.isEmpty else { continue }
+            let numbers = contact.phoneNumbers.map { $0.value.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            guard !numbers.isEmpty else { continue }
+            if localByName[name] == nil {
+                localByName[name] = []
+                firstContactByName[name] = contact
+            }
+            localByName[name]?.append(contentsOf: numbers)
+            var set = Set<String>()
+            for number in numbers { set.insert(normalizePhone(number)) }
+            existingByContact[contact.identifier] = set
+        }
+
+        var order = Array(localByName.keys)
+        for name in serverByName.keys where !localByName.keys.contains(name) {
+            order.append(name)
+        }
+        var merged: [(String, [String])] = []
+        for name in order {
+            var list: [String] = []
+            var seen = Set<String>()
+            for number in (localByName[name] ?? []) + (serverByName[name] ?? []) {
+                let key = normalizePhone(number)
+                if !key.isEmpty && seen.insert(key).inserted {
+                    list.append(number)
+                }
+            }
+            merged.append((name, list))
+        }
+
+        let save = CNSaveRequest()
+        var addedNumbers = 0
+        var createdContacts = 0
+        for (name, numbers) in merged {
+            if let contact = firstContactByName[name] {
+                let existing = existingByContact[contact.identifier] ?? []
+                let missing = numbers.filter { !existing.contains(normalizePhone($0)) }
+                if !missing.isEmpty, let mutable = contact.mutableCopy() as? CNMutableContact {
+                    for number in missing {
+                        mutable.phoneNumbers.append(CNLabeledValue(
+                            label: CNLabelPhoneNumberOther, value: CNPhoneNumber(stringValue: number)
+                        ))
+                    }
+                    save.update(mutable)
+                    addedNumbers += missing.count
+                }
+            } else if !numbers.isEmpty {
+                let created = CNMutableContact()
+                created.givenName = name
+                created.phoneNumbers = numbers.map {
+                    CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: $0))
+                }
+                save.add(created)
+                createdContacts += 1
+                addedNumbers += numbers.count
+            }
+        }
+        do {
+            try store.execute(save)
+        } catch {
+            return "通讯录回写失败：\(error.localizedDescription)"
+        }
+
+        var payload: [[String: Any]] = []
+        for (name, numbers) in merged {
+            payload.append(["name": name, "phones": numbers])
+        }
+        let body: [String: Any] = [
+            "deviceName": deviceName,
+            "savedAt": Int64(Date().timeIntervalSince1970 * 1000),
+            "contactCount": merged.count,
+            "phoneCount": merged.reduce(0) { $0 + $1.1.count },
+            "contacts": payload
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else {
+            return "通讯录上传失败"
+        }
+        _ = try? await api.raw(method: "POST", path: "contacts", body: data,
+                               contentType: "application/json; charset=UTF-8", timeout: 60)
+        var text = "通讯录合并 \(merged.count) 位"
+        if addedNumbers > 0 { text += "，新增号码 \(addedNumbers) 个" }
+        if createdContacts > 0 { text += "，新建联系人 \(createdContacts) 位" }
+        return text
+    }
 }
