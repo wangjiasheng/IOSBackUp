@@ -1,0 +1,388 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1C0000000000000000000001 /* PhonoSyncApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000001 /* PhonoSyncApp.swift */; };
+		1C0000000000000000000002 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000002 /* RootView.swift */; };
+		1C0000000000000000000003 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000003 /* AppState.swift */; };
+		1C0000000000000000000004 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000004 /* AppSettings.swift */; };
+		1C0000000000000000000005 /* ApiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000005 /* ApiClient.swift */; };
+		1C0000000000000000000006 /* BackupApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000006 /* BackupApi.swift */; };
+		1C0000000000000000000007 /* Hashing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000007 /* Hashing.swift */; };
+		1C0000000000000000000008 /* DiscoveryClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000008 /* DiscoveryClient.swift */; };
+		1C0000000000000000000009 /* PhotoLibraryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000009 /* PhotoLibraryService.swift */; };
+		1C0000000000000000000010 /* JournalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000010 /* JournalStore.swift */; };
+		1C0000000000000000000011 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000011 /* SyncEngine.swift */; };
+		1C0000000000000000000012 /* SyncHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000012 /* SyncHomeView.swift */; };
+		1C0000000000000000000013 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B0000000000000000000013 /* SettingsView.swift */; };
+		200000000000000000000003 /* PhonoSyncCore in Frameworks */ = {isa = PBXBuildFile; productRef = 200000000000000000000002 /* PhonoSyncCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		1A0000000000000000000004 /* PhonoSync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhonoSync.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1B0000000000000000000001 /* PhonoSyncApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonoSyncApp.swift; sourceTree = "<group>"; };
+		1B0000000000000000000002 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		1B0000000000000000000003 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		1B0000000000000000000004 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		1B0000000000000000000005 /* ApiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApiClient.swift; sourceTree = "<group>"; };
+		1B0000000000000000000006 /* BackupApi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupApi.swift; sourceTree = "<group>"; };
+		1B0000000000000000000007 /* Hashing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hashing.swift; sourceTree = "<group>"; };
+		1B0000000000000000000008 /* DiscoveryClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscoveryClient.swift; sourceTree = "<group>"; };
+		1B0000000000000000000009 /* PhotoLibraryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryService.swift; sourceTree = "<group>"; };
+		1B0000000000000000000010 /* JournalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalStore.swift; sourceTree = "<group>"; };
+		1B0000000000000000000011 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		1B0000000000000000000012 /* SyncHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncHomeView.swift; sourceTree = "<group>"; };
+		1B0000000000000000000013 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		1B0000000000000000000020 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1E0000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				200000000000000000000003 /* PhonoSyncCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1A0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				1A0000000000000000000010 /* PhonoSync */,
+				1A0000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1A0000000000000000000004 /* PhonoSync.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000010 /* PhonoSync */ = {
+			isa = PBXGroup;
+			children = (
+				1A0000000000000000000011 /* App */,
+				1A0000000000000000000012 /* Models */,
+				1A0000000000000000000013 /* Net */,
+				1A0000000000000000000014 /* Discovery */,
+				1A0000000000000000000015 /* Photos */,
+				1A0000000000000000000016 /* Sync */,
+				1A0000000000000000000017 /* Views */,
+				1A0000000000000000000018 /* Support */,
+			);
+			path = PhonoSync;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000011 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000001 /* PhonoSyncApp.swift */,
+				1B0000000000000000000002 /* RootView.swift */,
+				1B0000000000000000000003 /* AppState.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000012 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000004 /* AppSettings.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000013 /* Net */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000005 /* ApiClient.swift */,
+				1B0000000000000000000006 /* BackupApi.swift */,
+				1B0000000000000000000007 /* Hashing.swift */,
+			);
+			path = Net;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000014 /* Discovery */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000008 /* DiscoveryClient.swift */,
+			);
+			path = Discovery;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000015 /* Photos */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000009 /* PhotoLibraryService.swift */,
+			);
+			path = Photos;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000016 /* Sync */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000010 /* JournalStore.swift */,
+				1B0000000000000000000011 /* SyncEngine.swift */,
+			);
+			path = Sync;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000017 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000012 /* SyncHomeView.swift */,
+				1B0000000000000000000013 /* SettingsView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000018 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				1B0000000000000000000020 /* Info.plist */,
+			);
+			path = Support;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1D0000000000000000000001 /* PhonoSync */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1F0000000000000000000011 /* Build configuration list for PBXNativeTarget "PhonoSync" */;
+			buildPhases = (
+				1E0000000000000000000001 /* Sources */,
+				1E0000000000000000000002 /* Frameworks */,
+				1E0000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PhonoSync;
+			packageProductDependencies = (
+				200000000000000000000002 /* PhonoSyncCore */,
+			);
+			productName = PhonoSync;
+			productReference = 1A0000000000000000000004 /* PhonoSync.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1A0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					1D0000000000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 1F0000000000000000000001 /* Build configuration list for PBXProject "PhonoSync" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = 1A0000000000000000000002;
+			packageReferences = (
+				200000000000000000000001 /* XCLocalSwiftPackageReference "Packages/PhonoSyncCore" */,
+			);
+			productRefGroup = 1A0000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1D0000000000000000000001 /* PhonoSync */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1E0000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1E0000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1C0000000000000000000001 /* PhonoSyncApp.swift in Sources */,
+				1C0000000000000000000002 /* RootView.swift in Sources */,
+				1C0000000000000000000003 /* AppState.swift in Sources */,
+				1C0000000000000000000004 /* AppSettings.swift in Sources */,
+				1C0000000000000000000005 /* ApiClient.swift in Sources */,
+				1C0000000000000000000006 /* BackupApi.swift in Sources */,
+				1C0000000000000000000007 /* Hashing.swift in Sources */,
+				1C0000000000000000000008 /* DiscoveryClient.swift in Sources */,
+				1C0000000000000000000009 /* PhotoLibraryService.swift in Sources */,
+				1C0000000000000000000010 /* JournalStore.swift in Sources */,
+				1C0000000000000000000011 /* SyncEngine.swift in Sources */,
+				1C0000000000000000000012 /* SyncHomeView.swift in Sources */,
+				1C0000000000000000000013 /* SettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1F0000000000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		1F0000000000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.5;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		1F0000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhonoSync/Support/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.phonobackup.sync;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		1F0000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PhonoSync/Support/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.phonobackup.sync;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F0000000000000000000001 /* Build configuration list for PBXProject "PhonoSync" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1F0000000000000000000002 /* Debug */,
+				1F0000000000000000000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1F0000000000000000000011 /* Build configuration list for PBXNativeTarget "PhonoSync" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1F0000000000000000000012 /* Debug */,
+				1F0000000000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		200000000000000000000001 /* XCLocalSwiftPackageReference "Packages/PhonoSyncCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/PhonoSyncCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		200000000000000000000002 /* PhonoSyncCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PhonoSyncCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 1A0000000000000000000001 /* Project object */;
+}

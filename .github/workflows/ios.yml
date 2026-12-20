@@ -1,0 +1,66 @@
+name: iOS Build
+
+# 没有 Mac 也能出包：公开仓库的 macOS runner 免费不限量。
+# 产出未签名 PhonoSync-unsigned.ipa，在 Windows 上用 Sideloadly / AltStore
+# 以免费 Apple ID 签名后安装（7 天有效，需续签）。
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-core:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 运行同步核心单元测试
+        run: swift test --package-path Packages/PhonoSyncCore
+
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 显示工具链版本
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: 编译（不签名）
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project PhonoSync.xcodeproj \
+            -scheme PhonoSync \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: 打包未签名 IPA
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/PhonoSync.app
+          test -d "$APP"
+          rm -rf Payload PhonoSync-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry PhonoSync-unsigned.ipa Payload
+          ls -lh PhonoSync-unsigned.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhonoSync-unsigned-ipa
+          path: PhonoSync-unsigned.ipa
+          if-no-files-found: error
