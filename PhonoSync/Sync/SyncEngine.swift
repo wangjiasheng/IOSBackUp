@@ -25,6 +25,8 @@ enum SyncEngineError: LocalizedError {
 /// 映射表每处理若干项落一次盘，中途退出下次继续。
 final class SyncEngine {
     private static let batchLimit = 200
+    /// 单个操作（上传 / 下载 / 删除 / 请求服务器）失败后的最大自动重试次数
+    private static let maxRetries = 3
 
     private let api: BackupApi
     private let library: PhotoLibraryService
@@ -135,9 +137,9 @@ final class SyncEngine {
         progress.lastMessage = "连接服务器…"
         publish(progress)
 
-        _ = try await api.ping()
+        _ = try await withRetry { try await api.ping() }
         cloudUserId = (try? await api.stats())?.userId ?? ""
-        let snapshot = try await api.snapshot(includeTombstones: true)
+        let snapshot = try await withRetry { try await api.snapshot(includeTombstones: true) }
         var remote = snapshot.photos
         // 墓碑记录带进计划里，「云端已删 → 删本机」才判得出来
         for id in snapshot.tombstones {
@@ -174,7 +176,7 @@ final class SyncEngine {
             progress.itemDoneBytes = 0
             publish(progress)
             do {
-                let outcome = try await upload(asset)
+                let outcome = try await withRetry { try await upload(asset) }
                 if !outcome.cloudId.isEmpty {
                     journal.record(
                         local: asset, remoteId: outcome.cloudId, md5: outcome.md5,
@@ -260,9 +262,11 @@ final class SyncEngine {
             publish(progress)
             let target = tempDirectory.appendingPathComponent("\(UUID().uuidString)-\(PhotoLibraryService.sanitize(photo.name))")
             do {
-                _ = try await api.download(photo: photo, to: target)
                 let kind: MediaKind = photo.isVideo ? .video : .photo
-                let localId = try await library.importMedia(from: target, kind: kind, takenAtMillis: photo.takenAt)
+                let localId = try await withRetry {
+                    _ = try await api.download(photo: photo, to: target)
+                    return try await library.importMedia(from: target, kind: kind, takenAtMillis: photo.takenAt)
+                }
                 journal.record(
                     local: LocalAsset(localId: localId, kind: kind, filename: photo.name, byteSize: photo.size),
                     remoteId: photo.id, md5: photo.md5, userId: photo.userId, origin: .downloaded
@@ -289,7 +293,7 @@ final class SyncEngine {
         progress.lastMessage = "删除本机 \(localIds.count) 项…"
         publish(progress)
         do {
-            try await library.deleteAssets(localIds: localIds)
+            try await withRetry { try await library.deleteAssets(localIds: localIds) }
             localIds.forEach { journal.remove(localId: $0) }
             report.localDeleted += localIds.count
             progress.finishedTasks += localIds.count
@@ -306,7 +310,7 @@ final class SyncEngine {
         for chunk in deletes.chunked(into: Self.batchLimit) {
             try Task.checkCancellation()
             do {
-                let count = try await api.batchDelete(chunk)
+                let count = try await withRetry { try await api.batchDelete(chunk) }
                 report.cloudDeleted += max(count, 0)
                 chunk.forEach { journal.remove(cloudId: $0.cloudId) }
                 progress.finishedTasks += chunk.count
@@ -325,11 +329,50 @@ final class SyncEngine {
         progress.phase = .purging
         for chunk in cloudIds.chunked(into: Self.batchLimit) {
             do {
-                report.purged += try await api.purgeDeleted(cloudIds: chunk)
+                report.purged += try await withRetry { try await api.purgeDeleted(cloudIds: chunk) }
             } catch {
                 report.issues.append(issue(.purge, "\(chunk.count) 条", error.localizedDescription))
             }
         }
+    }
+
+    // ------------------------------------------------------------ 失败重试
+
+    /// 同步失败自动重试：最多重试 3 次，间隔 0.8s / 1.6s / 2.4s。
+    private func withRetry<T>(_ operation: () async throws -> T) async throws -> T {
+        var attempt = 0
+        while true {
+            do {
+                return try await operation()
+            } catch {
+                if error is CancellationError || Task.isCancelled || !Self.isRetryable(error) || attempt >= Self.maxRetries {
+                    throw error
+                }
+                attempt += 1
+                try? await Task.sleep(nanoseconds: UInt64(attempt) * 800_000_000)
+            }
+        }
+    }
+
+    /// 判断一个错误是否值得重试：取消、云端已删除（409）、磁盘不足（507）、权限不足、资源丢失等不重试。
+    static func isRetryable(_ error: Error) -> Bool {
+        if let failure = error as? ApiFailure {
+            if failure.isCloudDeleted || failure.isOutOfStorage { return false }
+            if failure.statusCode >= 400 && failure.statusCode < 500
+                && failure.statusCode != 408 && failure.statusCode != 429 {
+                return false
+            }
+            return true
+        }
+        if let engineError = error as? SyncEngineError {
+            switch engineError {
+            case .missingAsset, .libraryDenied:
+                return false
+            default:
+                return true
+            }
+        }
+        return true
     }
 
     // ------------------------------------------------------------ 小工具

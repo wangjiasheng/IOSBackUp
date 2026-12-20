@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import PhonoSyncCore
 
 /// 应用状态与动作入口（主线程隔离），界面只和它打交道。
@@ -144,6 +145,9 @@ final class AppState: ObservableObject {
         progress = SyncProgress()
         issues = []
         toast = nil
+        // 大视频上传要几分钟，期间自动锁屏会让 App 被挂起、连接被系统掐断（服务端看到 Connection reset）。
+        // 同步期间让屏幕保持常亮，结束后恢复系统设置。
+        UIApplication.shared.isIdleTimerDisabled = true
 
         syncTask = Task { [weak self] in
             guard let self else { return }
@@ -160,6 +164,7 @@ final class AppState: ObservableObject {
             }
             let report = await engine.run()
             await MainActor.run { [weak self] in
+                UIApplication.shared.isIdleTimerDisabled = false
                 guard let self else { return }
                 self.lastReport = report
                 self.issues = report.issues
