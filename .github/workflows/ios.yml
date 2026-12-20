@@ -9,6 +9,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ios-build-${{ github.ref }}
   cancel-in-progress: true
@@ -80,3 +83,15 @@ jobs:
           name: PhonoSync-unsigned-ipa
           path: PhonoSync-unsigned.ipa
           if-no-files-found: error
+
+      - name: 把 IPA 提交回仓库 dist/（便于本机直接拉取）
+        run: |
+          set -e
+          mkdir -p dist
+          cp PhonoSync-unsigned.ipa dist/PhonoSync-unsigned.ipa
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/PhonoSync-unsigned.ipa
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "ci: publish unsigned IPA [skip ci]"
+          git push
