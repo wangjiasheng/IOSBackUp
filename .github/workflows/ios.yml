@@ -1,4 +1,4 @@
-name: iOS Build
+﻿name: iOS Build
 
 # 公开仓库的 macOS runner 免费不限量。
 # 产出未签名 PhonoSync-unsigned.ipa，在 Windows 上用 Sideloadly / AltStore
@@ -63,6 +63,11 @@ jobs:
                 clean=$(printf '%s' "$line" | tr '\n' ' ' | cut -c1-900)
                 echo "::error::$clean"
               done
+          mkdir -p dist
+          { echo "=== ios build errors ==="; grep -E "error:|BUILD FAILED|xcodebuild: error" build.log | head -40 || true; } > dist/last-build-error.txt
+          git add dist/last-build-error.txt
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "ci: record iOS build errors [skip ci]" || true
+          git push || true
           exit 1
 
       - name: 打包未签名 IPA
