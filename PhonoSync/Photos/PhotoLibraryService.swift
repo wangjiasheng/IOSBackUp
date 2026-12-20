@@ -141,11 +141,16 @@ final class PhotoLibraryService: @unchecked Sendable {
     private func originalSize(of localId: String) async -> Int64 {
         guard let asset = asset(for: localId),
               let resource = Self.primaryResource(PHAssetResource.assetResources(for: asset)) else { return 0 }
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Int64, Never>) in
-            manager.requestFileSize(for: resource, options: PHAssetResourceRequestOptions()) { size, _ in
-                continuation.resume(returning: size)
-            }
+        return Self.fileSize(of: resource)
+    }
+
+    /// `PHAssetResource` 没有公开的文件大小字段，这里读取系统资源对象上常用的 `fileSize`；
+    /// 取不到就返回 0，上传时导出文件后以实际字节数为准。
+    static func fileSize(of resource: PHAssetResource) -> Int64 {
+        if let number = resource.value(forKey: "fileSize") as? NSNumber, number.int64Value > 0 {
+            return number.int64Value
         }
+        return 0
     }
 
     func asset(for localId: String) -> PHAsset? {
@@ -175,7 +180,7 @@ final class PhotoLibraryService: @unchecked Sendable {
 
         let attributes = try? FileManager.default.attributesOfItem(atPath: target.path)
         let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
-        let mime = UTType(identifier: resource.uniformTypeIdentifier)?.preferredMIMEType
+        let mime = UTType(resource.uniformTypeIdentifier)?.preferredMIMEType
             ?? (kind == .video ? "video/quicktime" : "image/jpeg")
         return ExportedMedia(
             url: target,

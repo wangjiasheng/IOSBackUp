@@ -96,7 +96,7 @@ public struct RemotePhoto: Codable, Equatable, Sendable, Identifiable {
     }
 
     public init(
-        id: String, md5: String, userId: String = "", userName: String = "", name: String = "",
+        id: String, md5: String = "", userId: String = "", userName: String = "", name: String = "",
         mimeType: String = "", mediaType: String = "photo", size: Int64 = 0, album: String = "",
         takenAt: Int64 = 0, uploadedAt: Int64 = 0, width: Int = 0, height: Int = 0,
         duration: Int64 = 0, deviceId: String = "", deviceName: String = "", deleted: Bool = false,
