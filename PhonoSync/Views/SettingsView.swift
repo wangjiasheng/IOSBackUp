@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var settings: AppSettings
     @State private var showManualDialog = false
+    @State private var showCleanupAlert = false
     @State private var manualInput = ""
 
     var body: some View {
@@ -40,6 +41,11 @@ struct SettingsView: View {
             }
             Button("取消", role: .cancel) {}
         }
+        .alert("垃圾清理", isPresented: $showCleanupAlert) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("iOS 端暂未接入重复照片与云端已删除副本的清理页面。")
+        }
     }
 
     // ------------------------------------------------------------ 备份
@@ -47,24 +53,25 @@ struct SettingsView: View {
     private var backupCard: some View {
         PBCard {
             PBSectionTitle("备份")
-            Toggle(isOn: Binding(
-                get: { settings.autoBackupEnabled },
-                set: { enabled in
-                    if enabled {
-                        settings.syncEnabled = false
-                        state.syncStatusText = "同步已关闭"
-                        settings.autoBackupEnabled = true
-                        state.autoBackupStatus = "备份已开启"
-                        if settings.isReady { state.backupNow() }
-                    } else {
-                        settings.autoBackupEnabled = false
-                        state.autoBackupStatus = "自动备份已关闭"
-                    }
-                }
-            )) {
+            HStack {
                 Text("自动备份新照片和视频").font(.system(size: 13)).foregroundStyle(PBColors.textPrimary)
+                Spacer()
+                PBSwitch(isOn: Binding(
+                    get: { settings.autoBackupEnabled },
+                    set: { enabled in
+                        if enabled {
+                            settings.syncEnabled = false
+                            state.syncStatusText = "同步已关闭"
+                            settings.autoBackupEnabled = true
+                            state.autoBackupStatus = "备份已开启"
+                            if settings.isReady { state.backupNow() }
+                        } else {
+                            settings.autoBackupEnabled = false
+                            state.autoBackupStatus = "自动备份已关闭"
+                        }
+                    }
+                ))
             }
-            .toggleStyle(SwitchToggleStyle(tint: PBColors.accent))
             .padding(.top, 8)
             Text(settings.autoBackupEnabled ? state.autoBackupStatus : "自动备份已关闭")
                 .font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 4)
@@ -76,28 +83,28 @@ struct SettingsView: View {
     private var syncCard: some View {
         PBCard {
             PBSectionTitle("同步")
-            Toggle(isOn: Binding(
-                get: { settings.syncEnabled },
-                set: { enabled in
-                    if enabled {
-                        settings.autoBackupEnabled = false
-                        state.autoBackupStatus = "自动备份已关闭"
-                        settings.syncEnabled = true
-                        if settings.isReady {
-                            state.syncEnabledNow()
-                        } else {
-                            state.syncStatusText = "请先填写用户名和服务器地址"
-                        }
-                    } else {
-                        settings.syncEnabled = false
-                        state.syncStatusText = "同步已关闭"
-                    }
-                }
-            )) {
+            HStack {
                 Text("开启同步（与自动备份互斥）").font(.system(size: 13)).foregroundStyle(PBColors.textPrimary)
+                Spacer()
+                PBSwitch(isOn: Binding(
+                    get: { settings.syncEnabled },
+                    set: { enabled in
+                        if enabled {
+                            settings.autoBackupEnabled = false
+                            state.autoBackupStatus = "自动备份已关闭"
+                            settings.syncEnabled = true
+                            if settings.isReady {
+                                state.syncEnabledNow()
+                            } else {
+                                state.syncStatusText = "请先填写用户名和服务器地址"
+                            }
+                        } else {
+                            settings.syncEnabled = false
+                            state.syncStatusText = "同步已关闭"
+                        }
+                    }
+                ), enabled: !state.syncing)
             }
-            .toggleStyle(SwitchToggleStyle(tint: PBColors.accent))
-            .disabled(state.syncing)
             .padding(.top, 8)
             Text(state.syncStatusText).font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 4)
             if state.syncing {
@@ -142,8 +149,23 @@ struct SettingsView: View {
         PBCard {
             PBSectionTitle("相册整理")
             PBCaption("统一管理「重复照片」与「云端已删除、本地仍在」的文件；确认后再删除本地副本，删除走系统确认。")
-                .padding(.top, 6)
-            PBInfoRow(label: "云端已删除，本地仍保留", value: "暂无需要清理的内容")
+                .padding(.top, 8)
+            Text("暂无需要清理的内容")
+                .font(.system(size: 12)).foregroundStyle(PBColors.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10).padding(.vertical, 6)
+                .contentShape(Rectangle())
+                .onTapGesture { showCleanupAlert = true }
+            Button {
+                showCleanupAlert = true
+            } label: {
+                Text("打开垃圾清理")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(PBColors.textPrimary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(PBColors.divider, lineWidth: 1))
+            }
+            .padding(.top, 8)
         }
     }
 

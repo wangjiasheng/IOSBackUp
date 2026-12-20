@@ -63,6 +63,38 @@ struct PBCaption: View {
     var body: some View { Text(text).font(.system(size: 12)).foregroundStyle(PBColors.textSecondary) }
 }
 
+/// Android Material 风格开关：胶囊轨道 + 白色圆点，打开为强调蓝。
+struct PBSwitch: View {
+    @Binding var isOn: Bool
+    var enabled: Bool = true
+
+    var body: some View {
+        Button {
+            if enabled {
+                withAnimation(.easeInOut(duration: 0.15)) { isOn.toggle() }
+            }
+        } label: {
+            ZStack {
+                Capsule()
+                    .fill(isOn ? PBColors.accent : Color(hex: 0xE4E7EC))
+                    .frame(width: 46, height: 26)
+                if !isOn {
+                    Capsule().stroke(Color(hex: 0xAEB6C2), lineWidth: 1).frame(width: 46, height: 26)
+                }
+                Circle()
+                    .fill(Color.white)
+                    .shadow(color: Color.black.opacity(0.22), radius: 1.5, x: 0, y: 1)
+                    .frame(width: isOn ? 22 : 20, height: isOn ? 22 : 20)
+                    .offset(x: isOn ? 10 : -10)
+            }
+            .frame(width: 46, height: 26)
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.5)
+        .disabled(!enabled)
+    }
+}
+
 /// 根视图：顶栏（标题 + 用户名/服务器胶囊）+ 内容 + 底部 3 个 Tab，与 Android 一致。
 struct RootView: View {
     @EnvironmentObject private var state: AppState

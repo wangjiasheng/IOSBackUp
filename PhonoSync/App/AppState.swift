@@ -354,9 +354,10 @@ final class AppState: ObservableObject {
         let raw = photo.thumbUrl.isEmpty ? photo.contentUrl : photo.thumbUrl
         guard !raw.isEmpty else { return nil }
         if raw.hasPrefix("http://") || raw.hasPrefix("https://") { return URL(string: raw) }
-        guard let server = BackupEndpoints.manual(settings.serverAddress),
-              let base = BackupEndpoints.base(from: server) else { return nil }
-        var text = raw.hasPrefix("/") ? base.absoluteString + raw : base.absoluteString + "/" + raw
+        guard let server = BackupEndpoints.manual(settings.serverAddress) else { return nil }
+        // 服务端返回的 thumbUrl 已带上下文前缀（如 /photobackup/api/photos/{id}/thumb），直接拼服务器根地址
+        let root = server.baseUrl.hasSuffix("/") ? String(server.baseUrl.dropLast()) : server.baseUrl
+        var text = raw.hasPrefix("/") ? root + raw : root + "/" + raw
         let user = settings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !user.isEmpty, let encoded = user.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
             text += (text.contains("?") ? "&" : "?") + "user=" + encoded
@@ -369,9 +370,9 @@ final class AppState: ObservableObject {
         let raw = photo.contentUrl.isEmpty ? photo.thumbUrl : photo.contentUrl
         guard !raw.isEmpty else { return nil }
         if raw.hasPrefix("http://") || raw.hasPrefix("https://") { return URL(string: raw) }
-        guard let server = BackupEndpoints.manual(settings.serverAddress),
-              let base = BackupEndpoints.base(from: server) else { return nil }
-        var text = raw.hasPrefix("/") ? base.absoluteString + raw : base.absoluteString + "/" + raw
+        guard let server = BackupEndpoints.manual(settings.serverAddress) else { return nil }
+        let root = server.baseUrl.hasSuffix("/") ? String(server.baseUrl.dropLast()) : server.baseUrl
+        var text = raw.hasPrefix("/") ? root + raw : root + "/" + raw
         let user = settings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !user.isEmpty, let encoded = user.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
             text += (text.contains("?") ? "&" : "?") + "user=" + encoded
