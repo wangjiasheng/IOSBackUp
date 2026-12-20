@@ -101,10 +101,11 @@ final class AppSettings: ObservableObject {
                 deleteCloudWhenLocalGone: false
             )
         }
+        // 同步模式与 Android 一致：手机独有上传、服务器独有下载，不自动删除
         return SyncPlanner.Options(
-            downloadFromCloud: downloadFromCloud,
-            deleteLocalWhenCloudGone: deleteLocalWhenCloudGone,
-            deleteCloudWhenLocalGone: deleteCloudWhenLocalGone
+            downloadFromCloud: true,
+            deleteLocalWhenCloudGone: false,
+            deleteCloudWhenLocalGone: false
         )
     }
 

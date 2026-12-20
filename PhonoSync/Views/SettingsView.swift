@@ -1,49 +1,56 @@
 import SwiftUI
 import PhonoSyncCore
 
-/// 设置页（与 Android 端功能与顺序对应）：备份、同步、服务器磁盘、账号、连接、同步选项、更新与状态。
+/// 设置页：卡片式布局、功能与顺序完全对齐 Android（备份 / 同步 / 服务器磁盘 / 相册整理 / 账户 / 连接 / 关于）。
 struct SettingsView: View {
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var settings: AppSettings
-
-    private let chunkOptions: [(String, Int)] = [
-        ("跟随服务端（4 MB）", 0),
-        ("2 MB（省内存）", 2 * 1024 * 1024),
-        ("4 MB", 4 * 1024 * 1024),
-        ("8 MB", 8 * 1024 * 1024),
-    ]
+    @State private var showManualDialog = false
+    @State private var manualInput = ""
 
     var body: some View {
-        NavigationStack {
-            Form {
-                backupSection
-                syncSection
-                storageSection
-                accountSection
-                serverSection
-                behaviorSection
-                updateSection
+        ScrollView {
+            VStack(spacing: 12) {
+                backupCard
+                syncCard
+                storageCard
+                cleanupCard
+                accountCard
+                connectionCard
+                aboutCard
             }
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .task {
-                await state.verifyServer()
-                await state.refreshContactsInfo()
+            .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 20)
+        }
+        .background(PBColors.bg)
+        .task {
+            await state.verifyServer()
+            await state.refreshContactsInfo()
+        }
+        .onChange(of: settings.serverAddress) { _ in state.saveSettings() }
+        .onChange(of: settings.userName) { _ in state.saveSettings() }
+        .alert("手动填写服务器地址", isPresented: $showManualDialog) {
+            TextField("例如 192.168.0.114:8080", text: $manualInput)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button("保存") {
+                let value = manualInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty {
+                    settings.serverAddress = value
+                    state.saveSettings()
+                }
             }
-            .onChange(of: settings.serverAddress) { _ in state.saveSettings() }
-            .onChange(of: settings.userName) { _ in state.saveSettings() }
+            Button("取消", role: .cancel) {}
         }
     }
 
     // ------------------------------------------------------------ 备份
 
-    private var backupSection: some View {
-        Section {
-            Toggle("自动备份新照片和视频", isOn: Binding(
+    private var backupCard: some View {
+        PBCard {
+            PBSectionTitle("备份")
+            Toggle(isOn: Binding(
                 get: { settings.autoBackupEnabled },
                 set: { enabled in
                     if enabled {
-                        // 与同步互斥：打开备份会关闭同步
                         settings.syncEnabled = false
                         state.syncStatusText = "同步已关闭"
                         settings.autoBackupEnabled = true
@@ -54,26 +61,25 @@ struct SettingsView: View {
                         state.autoBackupStatus = "自动备份已关闭"
                     }
                 }
-            ))
+            )) {
+                Text("自动备份新照片和视频").font(.system(size: 13)).foregroundStyle(PBColors.textPrimary)
+            }
+            .toggleStyle(SwitchToggleStyle(tint: PBColors.accent))
+            .padding(.top, 8)
             Text(settings.autoBackupEnabled ? state.autoBackupStatus : "自动备份已关闭")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } header: {
-            Text("备份")
-        } footer: {
-            Text("备份只把手机独有的新照片/视频上传到服务器，不下载也不删除；备份默认打开，与同步互斥。")
+                .font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 4)
         }
     }
 
     // ------------------------------------------------------------ 同步
 
-    private var syncSection: some View {
-        Section {
-            Toggle("开启同步（与自动备份互斥）", isOn: Binding(
+    private var syncCard: some View {
+        PBCard {
+            PBSectionTitle("同步")
+            Toggle(isOn: Binding(
                 get: { settings.syncEnabled },
                 set: { enabled in
                     if enabled {
-                        // 与备份互斥：打开同步会关闭自动备份
                         settings.autoBackupEnabled = false
                         state.autoBackupStatus = "自动备份已关闭"
                         settings.syncEnabled = true
@@ -87,142 +93,146 @@ struct SettingsView: View {
                         state.syncStatusText = "同步已关闭"
                     }
                 }
-            ))
-            .disabled(state.syncing)
-
-            Text(state.syncStatusText)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if state.syncing {
-                Button("停止同步", role: .cancel) { state.cancelSync() }
+            )) {
+                Text("开启同步（与自动备份互斥）").font(.system(size: 13)).foregroundStyle(PBColors.textPrimary)
             }
-            Text("同步让服务器和手机内容一致：手机独有照片上传、服务器独有照片下载到相册；通讯录按姓名合并，本地号码排在前面，服务器独有号码追加为第 2、3 个号码，并回写手机与服务器。")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        } header: {
-            Text("同步")
+            .toggleStyle(SwitchToggleStyle(tint: PBColors.accent))
+            .disabled(state.syncing)
+            .padding(.top, 8)
+            Text(state.syncStatusText).font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 4)
+            if state.syncing {
+                Button("停止同步") { state.cancelSync() }
+                    .font(.system(size: 13)).foregroundStyle(PBColors.danger).padding(.top, 6)
+            }
+            Text("同步让服务器和手机内容一致：手机独有的照片上传、服务器独有的照片下载到相册；通讯录按姓名合并，本地号码排在前面，服务器独有号码追加为第 2、3 个号码，并回写手机与服务器。")
+                .font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 6)
         }
     }
 
     // ------------------------------------------------------------ 服务器磁盘
 
-    private var storageSection: some View {
-        Section("服务器磁盘") {
+    private var storageCard: some View {
+        Group {
             if let ping = state.diskPing, ping.diskTotalBytes > 0 {
-                let used = Double(ping.diskUsedBytes) / Double(ping.diskTotalBytes)
-                ProgressView(value: min(max(used, 0), 1))
-                LabeledContent("总容量", value: ByteCountFormatter.string(fromByteCount: ping.diskTotalBytes, countStyle: .file))
-                LabeledContent("已用", value: ByteCountFormatter.string(fromByteCount: ping.diskUsedBytes, countStyle: .file))
-                LabeledContent("可用", value: ByteCountFormatter.string(fromByteCount: ping.diskFreeBytes, countStyle: .file))
-            } else {
-                Text("连接服务器后显示整盘容量")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                PBCard {
+                    PBSectionTitle("服务器磁盘")
+                    PBCaption("整盘容量（含系统与其他数据）").padding(.top, 6)
+                    let usedFraction = min(max(Double(ping.diskUsedBytes) / Double(ping.diskTotalBytes), 0), 1)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            PBColors.capacityTotal
+                            PBColors.capacityUsed.frame(width: geo.size.width * CGFloat(usedFraction))
+                        }
+                    }
+                    .frame(height: 10)
+                    .clipShape(Capsule())
+                    .padding(.top, 10)
+                    Text("总容量 \(bytes(ping.diskTotalBytes)) · 可用 \(bytes(ping.diskFreeBytes))")
+                        .font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 8)
+                    Text("已用 \(bytes(ping.diskUsedBytes))")
+                        .font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 4)
+                }
             }
         }
     }
 
-    // ------------------------------------------------------------ 账号
+    // ------------------------------------------------------------ 相册整理
 
-    private var accountSection: some View {
-        Section {
-            TextField("中文名，例如：王家胜", text: $settings.userName)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            LabeledContent("设备", value: settings.deviceName)
-        } header: {
-            Text("账号")
-        } footer: {
-            Text("服务端按这个名字隔离照片、通讯录和同步状态，必须和你在服务器上用的名字一致。")
+    private var cleanupCard: some View {
+        PBCard {
+            PBSectionTitle("相册整理")
+            PBCaption("统一管理「重复照片」与「云端已删除、本地仍在」的文件；确认后再删除本地副本，删除走系统确认。")
+                .padding(.top, 6)
+            PBInfoRow(label: "云端已删除，本地仍保留", value: "暂无需要清理的内容")
+        }
+    }
+
+    // ------------------------------------------------------------ 账户
+
+    private var accountCard: some View {
+        PBCard {
+            PBSectionTitle("账户")
+            let name = settings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if name.isEmpty {
+                TextField("填写中文名，例如：王家胜", text: $settings.userName)
+                    .font(.system(size: 13))
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.top, 8)
+            } else {
+                PBInfoRow(label: "当前用户", value: name)
+            }
         }
     }
 
     // ------------------------------------------------------------ 连接
 
-    private var serverSection: some View {
-        Section {
-            TextField("192.168.0.114:8080", text: $settings.serverAddress)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button {
-                Task { await state.probeTypedAddress() }
-            } label: {
-                Label("探测这个地址", systemImage: "antenna.radiowaves.left.and.right")
+    private var connectionCard: some View {
+        PBCard {
+            PBSectionTitle("连接")
+            Text(state.discovering ? "正在通过局域网广播搜索服务器…"
+                 : (state.serverOnline ? "已连接 \(settings.serverAddress)" : "未发现服务器"))
+                .font(.system(size: 12))
+                .foregroundStyle(state.serverOnline ? PBColors.textSecondary : PBColors.textSecondary)
+                .padding(.top, 6)
+            PBInfoRow(label: "服务器 IP:端口", value: settings.serverAddress.isEmpty ? "-" : settings.serverAddress)
+            PBInfoRow(label: "服务清单", value: serviceSummary)
+            PBInfoRow(label: "广播发现端口", value: String(DiscoveryClient.defaultPort))
+            HStack(spacing: 12) {
+                Button("重新发现") { state.discoverServers() }
+                    .font(.system(size: 13)).foregroundStyle(PBColors.accent)
+                Button("手动填写服务器地址") {
+                    manualInput = settings.serverAddress
+                    showManualDialog = true
+                }.font(.system(size: 13)).foregroundStyle(PBColors.accent)
             }
-            Button {
-                state.discoverServers()
-            } label: {
-                HStack {
-                    Label("局域网发现服务器", systemImage: "wifi")
-                    if state.discovering {
-                        Spacer()
-                        ProgressView().controlSize(.small)
-                    }
-                }
-            }
+            .padding(.top, 12)
             ForEach(state.discovered, id: \.addressLabel) { info in
                 Button {
                     state.useServer(info)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(info.addressLabel)  \(info.name)")
-                            .font(.subheadline)
+                            .font(.system(size: 13)).foregroundStyle(PBColors.textPrimary)
                         Text(info.services.map { $0.id }.joined(separator: " · "))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11)).foregroundStyle(PBColors.textSecondary)
                     }
-                }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
+                }.buttonStyle(.plain)
             }
-        } header: {
-            Text("连接")
-        } footer: {
-            Text(state.serverStatus)
+            Text(state.serverStatus).font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 8)
+            Text(state.localContactsLine).font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 6)
+            Text(state.cloudContactsLine).font(.system(size: 12)).foregroundStyle(PBColors.textSecondary).padding(.top, 4)
         }
     }
 
-    // ------------------------------------------------------------ 同步选项
-
-    private var behaviorSection: some View {
-        Section {
-            Toggle("把云端独有的照片下载到本机", isOn: $settings.downloadFromCloud)
-            Toggle("云端删除后，本机也删除", isOn: $settings.deleteLocalWhenCloudGone)
-            Toggle("本机删除后，云端也删除", isOn: $settings.deleteCloudWhenLocalGone)
-            Picker("分片大小", selection: $settings.chunkSize) {
-                ForEach(chunkOptions, id: \.1) { option in
-                    Text(option.0).tag(option.1)
-                }
-            }
-            Text(state.localContactsLine)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(state.cloudContactsLine)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } header: {
-            Text("同步选项")
-        } footer: {
-            Text("以上开关只在「同步」模式下生效；通讯录在同步时自动合并（本地号码在前，服务器独有号码追加在后）。")
-        }
+    private var serviceSummary: String {
+        let ids = state.discovered.first?.services.map { $0.id } ?? []
+        return ids.isEmpty ? "-" : ids.joined(separator: "、")
     }
 
-    // ------------------------------------------------------------ 更新 / 状态
+    // ------------------------------------------------------------ 关于
 
-    private var updateSection: some View {
-        Section("关于与更新") {
-            LabeledContent("版本", value: state.appVersionText)
-            LabeledContent("已映射", value: "\(state.journalCount) 项")
-            LabeledContent("映射体积", value: ByteCountFormatter.string(fromByteCount: state.journalBytes, countStyle: .file))
+    private var aboutCard: some View {
+        PBCard {
+            PBSectionTitle("关于")
+            PBInfoRow(label: "当前版本", value: state.appVersionText)
+            Text(state.updateStatus.isEmpty ? state.serverStatus : state.updateStatus)
+                .font(.system(size: 13)).foregroundStyle(PBColors.textSecondary).padding(.top, 8)
             Button {
                 Task { await state.checkForUpdate(showResult: true) }
             } label: {
-                Label("检查更新", systemImage: "arrow.down.circle")
+                Text("检查更新")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(PBColors.textPrimary)
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(PBColors.divider, lineWidth: 1))
             }
-            if !state.updateStatus.isEmpty {
-                Text(state.updateStatus)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            .padding(.top, 14)
         }
+    }
+
+    private func bytes(_ value: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 }
