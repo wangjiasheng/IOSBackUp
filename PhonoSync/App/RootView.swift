@@ -303,7 +303,6 @@ struct LocalAlbumTabView: View {
         }
         .background(PBColors.bg)
         .task { loadAssets() }
-        .onChange(of: state.access) { _ in loadAssets() }
         .confirmationDialog("将从手机本地删除选中的 \(selected.count) 个文件；云端已备份的内容不受影响。",
                             isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("删除本地", role: .destructive) { deleteSelected() }
