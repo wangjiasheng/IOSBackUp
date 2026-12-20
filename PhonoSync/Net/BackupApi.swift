@@ -188,17 +188,11 @@ final class BackupApi {
             try Task.checkCancellation()
         }
 
-        let completePayload: Data
-        do {
-            let (data, _) = try await client.postRaw(
-                path: "upload/complete",
-                form: ["uploadId": session.uploadId, "md5": md5],
-                timeout: 600
-            )
-            completePayload = data
-        } catch let failure as ApiFailure where failure.statusCode == 507 {
-            throw failure
-        }
+        let (completePayload, _) = try await client.postRaw(
+            path: "upload/complete",
+            form: ["uploadId": session.uploadId, "md5": md5],
+            timeout: 600
+        )
         let result = try JSONDecoder().decode(UploadResult.self, from: completePayload)
         return UploadOutcome(cloudId: result.id, md5: result.md5, duplicate: result.duplicate, storedSize: result.size)
     }
