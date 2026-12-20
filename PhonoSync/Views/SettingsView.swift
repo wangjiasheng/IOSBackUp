@@ -137,9 +137,18 @@ struct SettingsView: View {
 
     private var statusSection: some View {
         Section("当前状态") {
+            LabeledContent("版本", value: state.appVersionText)
             LabeledContent("已映射", value: "\(state.journalCount) 项")
             LabeledContent("映射体积", value: ByteCountFormatter.string(fromByteCount: state.journalBytes, countStyle: .file))
             LabeledContent("设备", value: settings.deviceName)
+            Button("检查更新") {
+                Task { await state.checkForUpdate(showResult: true) }
+            }
+            if !state.updateStatus.isEmpty {
+                Text(state.updateStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

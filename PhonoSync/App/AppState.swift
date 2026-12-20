@@ -29,6 +29,9 @@ final class AppState: ObservableObject {
     @Published var contactsBusy = false
     @Published var contactsStatus: String = ""
     @Published var updatePrompt: UpdatePrompt?
+    @Published var updateStatus: String = ""
+    private var updateCheckInFlight = false
+    private var promptedUpdateBuild: String?
     @Published var lastReport: SyncReport?
     @Published var issues: [SyncIssue] = []
     @Published var access: LibraryAccess = .notDetermined
@@ -68,13 +71,21 @@ final class AppState: ObservableObject {
 
     /// 首次进入：申请相册权限、读映射表、按设置决定是否自动开跑。
     func onAppear() async {
+        // 更新检查独立于相册权限弹窗，启动即并行发起
+        Task { await self.checkForUpdate() }
         access = await library.requestAccess()
         await refreshJournalStats()
         if settings.autoSyncOnOpen, !didAutoSync, isReady, access.canSync {
             didAutoSync = true
             syncNow()
         }
-        await checkForUpdate()
+    }
+
+    /// 当前安装包的版本号，例如 "1.0.2 (6)"
+    var appVersionText: String {
+        let short = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "?"
+        let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "?"
+        return "\(short) (\(build))"
     }
 
     // ------------------------------------------------------------ 通讯录 / 升级
@@ -118,10 +129,31 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// 打开 App 时检查服务器上是否有新版本（GET /appupdate/api/ipas/update），有则弹窗提示。
-    func checkForUpdate() async {
+    /// 检查服务器上是否有新版本（GET /appupdate/api/ipas/update），有则弹窗提示。
+    /// 没填服务器地址时先自动发现服务器；showResult=true 时会把结果写进 updateStatus 供设置页显示。
+    func checkForUpdate(showResult: Bool = false) async {
+        if updateCheckInFlight { return }
+        updateCheckInFlight = true
+        defer { updateCheckInFlight = false }
+
         applyServerSettings()
-        guard let server = BackupEndpoints.manual(settings.serverAddress), !server.baseUrl.isEmpty else { return }
+        var server = BackupEndpoints.manual(settings.serverAddress)
+        if server == nil {
+            let discovery = DiscoveryClient()
+            var found = await Task.detached(priority: .utility) { discovery.discover() }.value
+            if found.isEmpty {
+                found = await discovery.probeSubnet()
+            }
+            if let first = found.first {
+                settings.serverAddress = first.addressLabel
+                applyServerSettings()
+                server = BackupEndpoints.manual(settings.serverAddress)
+            }
+        }
+        guard let server, !server.baseUrl.isEmpty else {
+            if showResult { updateStatus = "还没有填写服务器地址，也没有发现到服务器，无法检查更新" }
+            return
+        }
         let currentBuild = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? "0"
         var components = URLComponents(string: server.baseUrl + "/appupdate/api/ipas/update")
@@ -136,18 +168,29 @@ final class AppState: ObservableObject {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return }
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                if showResult { updateStatus = "检查更新失败：HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)" }
+                return
+            }
             let info = try JSONDecoder().decode(UpdateCheckResponse.self, from: data)
-            guard info.hasUpdate == true else { return }
+            guard info.hasUpdate == true else {
+                if showResult { updateStatus = "当前已是最新版本 \(appVersionText)" }
+                return
+            }
             let newVersion = "\(info.shortVersion ?? "?") (\(info.buildVersion ?? "?"))"
             guard let page = URL(string: server.baseUrl + "/appupdate/download.html") else { return }
             let ready = info.ready ?? false
             let message = ready
                 ? "服务器上已有新版本 \(newVersion)，是否去下载页更新？"
                 : "服务器上已有新版本 \(newVersion)，正在准备签名，可稍后到下载页更新。"
+            if showResult { updateStatus = "发现新版本 \(newVersion)" }
+            let key = newVersion
+            if !showResult && promptedUpdateBuild == key { return }
+            promptedUpdateBuild = key
             updatePrompt = UpdatePrompt(title: "发现新版本 \(newVersion)", message: message, downloadPage: page)
         } catch {
-            // 更新检查失败不打扰用户
+            if showResult { updateStatus = "检查更新失败：\(error.localizedDescription)" }
+            // 自动检查失败不打扰用户
         }
     }
 
