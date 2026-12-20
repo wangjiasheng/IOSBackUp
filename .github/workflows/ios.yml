@@ -1,4 +1,4 @@
-﻿name: iOS Build
+name: iOS Build
 
 # 公开仓库的 macOS runner 免费不限量。
 # 产出未签名 PhonoSync-unsigned.ipa，在 Windows 上用 Sideloadly / AltStore
