@@ -29,13 +29,14 @@ final class DiscoveryClient {
 
         let deadline = Date().addingTimeInterval(timeout)
         var buffer = [UInt8](repeating: 0, count: Self.bufferSize)
+        let capacity = buffer.count
         while Date() < deadline {
             var from = sockaddr_in()
             var fromLength = socklen_t(MemoryLayout<sockaddr_in>.size)
             let received = buffer.withUnsafeMutableBytes { raw -> Int in
                 withUnsafeMutablePointer(to: &from) { pointer in
                     pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
-                        Darwin.recvfrom(fd, raw.baseAddress, buffer.count, 0, address, &fromLength)
+                        Darwin.recvfrom(fd, raw.baseAddress, capacity, 0, address, &fromLength)
                     }
                 }
             }
