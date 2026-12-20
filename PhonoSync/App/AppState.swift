@@ -96,12 +96,17 @@ final class AppState: ObservableObject {
         guard !discovering else { return }
         discovering = true
         Task.detached(priority: .userInitiated) {
-            let found = DiscoveryClient().discover()
+            let discovery = DiscoveryClient()
+            var found = discovery.discover()
+            if found.isEmpty {
+                // UDP 广播被系统/路由器拦截时，退回扫描本网段的发现接口
+                found = await discovery.probeSubnet()
+            }
             await MainActor.run {
                 self.discovered = found
                 self.discovering = false
                 if found.isEmpty {
-                    self.toast = "没有发现到服务器，请确认手机和服务器在同一个局域网"
+                    self.toast = "没有发现到服务器，请确认手机和服务器在同一个局域网，并在系统设置里允许本 App 访问「本地网络」"
                 }
             }
         }
