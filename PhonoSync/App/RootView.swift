@@ -210,7 +210,7 @@ private func pbDayTitle(_ millis: Int64, _ count: Int) -> String {
     return "\(f.string(from: date)) · \(count) 项"
 }
 
-private struct PBDayGroup<Item: Identifiable>: Identifiable {
+private struct PBDayGroup<Item>: Identifiable {
     let id: String
     let title: String
     let items: [Item]
