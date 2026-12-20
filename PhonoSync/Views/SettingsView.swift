@@ -20,6 +20,7 @@ struct SettingsView: View {
                 identitySection
                 serverSection
                 behaviorSection
+                contactsSection
                 statusSection
             }
             .navigationTitle("设置")
@@ -105,6 +106,32 @@ struct SettingsView: View {
             Text("同步行为")
         } footer: {
             Text("两端都开着删除就是完整双向同步；只想单向备份可关掉对应的开关。")
+        }
+    }
+
+    private var contactsSection: some View {
+        Section {
+            Button {
+                state.backupContacts()
+            } label: {
+                HStack {
+                    Label("备份手机里的所有电话号码", systemImage: "person.crop.circle.badge.arrow.up")
+                    if state.contactsBusy {
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            }
+            .disabled(state.contactsBusy)
+            if !state.contactsStatus.isEmpty {
+                Text(state.contactsStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("通讯录备份")
+        } footer: {
+            Text("读取本机通讯录里所有联系人的姓名与电话号码，上传到你的服务器按用户名保存。")
         }
     }
 

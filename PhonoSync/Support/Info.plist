@@ -28,6 +28,8 @@
 	<string>需要读取相册，把你的照片和视频同步到你的备份服务器。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>需要写入相册，把服务器上的照片下载到本机，保持两端一致。</string>
+	<key>NSContactsUsageDescription</key>
+	<string>用于把手机通讯录里的联系人姓名和电话号码备份到你的备份服务器。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>需要访问本地网络，才能在局域网里发现并连接你的备份服务器。</string>
 	<key>NSAppTransportSecurity</key>

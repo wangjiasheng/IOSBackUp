@@ -4,11 +4,31 @@ import UIKit
 import PhonoSyncCore
 
 /// 应用状态与动作入口（主线程隔离），界面只和它打交道。
+/// 服务端 /appupdate/api/ipas/update 返回的升级信息
+struct UpdateCheckResponse: Decodable {
+    let hasUpdate: Bool?
+    let ready: Bool?
+    let shortVersion: String?
+    let buildVersion: String?
+    let downloadUrl: String?
+}
+
+/// App 内升级提示（弹窗）
+struct UpdatePrompt: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let downloadPage: URL
+}
+
 @MainActor
 final class AppState: ObservableObject {
     let settings = AppSettings()
 
     @Published var progress = SyncProgress()
+    @Published var contactsBusy = false
+    @Published var contactsStatus: String = ""
+    @Published var updatePrompt: UpdatePrompt?
     @Published var lastReport: SyncReport?
     @Published var issues: [SyncIssue] = []
     @Published var access: LibraryAccess = .notDetermined
@@ -53,6 +73,81 @@ final class AppState: ObservableObject {
         if settings.autoSyncOnOpen, !didAutoSync, isReady, access.canSync {
             didAutoSync = true
             syncNow()
+        }
+        await checkForUpdate()
+    }
+
+    // ------------------------------------------------------------ 通讯录 / 升级
+
+    /// 读取手机里的所有联系人及电话号码并备份到服务器（POST /photobackup/api/contacts）。
+    func backupContacts() {
+        guard !contactsBusy else { return }
+        applyServerSettings()
+        guard client.hasServer else {
+            contactsStatus = "请先在设置里填写用户名和服务器地址"
+            return
+        }
+        contactsBusy = true
+        contactsStatus = "正在读取手机通讯录…"
+        let api = self.client
+        let deviceName = settings.deviceName
+        Task.detached(priority: .userInitiated) {
+            do {
+                let granted = await ContactsBackup.requestAccess()
+                guard granted else {
+                    await MainActor.run {
+                        self.contactsBusy = false
+                        self.contactsStatus = "没有通讯录权限：请到 设置 → 隐私与安全性 → 通讯录 里允许「相册同步」"
+                    }
+                    return
+                }
+                let payload = try ContactsBackup.collect(deviceName: deviceName)
+                let data = try JSONEncoder().encode(payload)
+                _ = try await api.raw(method: "POST", path: "contacts", body: data,
+                                       contentType: "application/json; charset=UTF-8", timeout: 60)
+                await MainActor.run {
+                    self.contactsBusy = false
+                    self.contactsStatus = "已备份 \(payload.contactCount) 位联系人、\(payload.phoneCount) 个电话号码"
+                }
+            } catch {
+                await MainActor.run {
+                    self.contactsBusy = false
+                    self.contactsStatus = "备份通讯录失败：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    /// 打开 App 时检查服务器上是否有新版本（GET /appupdate/api/ipas/update），有则弹窗提示。
+    func checkForUpdate() async {
+        applyServerSettings()
+        guard let server = BackupEndpoints.manual(settings.serverAddress), !server.baseUrl.isEmpty else { return }
+        let currentBuild = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "0"
+        var components = URLComponents(string: server.baseUrl + "/appupdate/api/ipas/update")
+        components?.queryItems = [
+            URLQueryItem(name: "bundleId", value: "com.phonobackup.sync"),
+            URLQueryItem(name: "currentBuild", value: currentBuild)
+        ]
+        guard let url = components?.url else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 6
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { return }
+            let info = try JSONDecoder().decode(UpdateCheckResponse.self, from: data)
+            guard info.hasUpdate == true else { return }
+            let newVersion = "\(info.shortVersion ?? "?") (\(info.buildVersion ?? "?"))"
+            guard let page = URL(string: server.baseUrl + "/appupdate/download.html") else { return }
+            let ready = info.ready ?? false
+            let message = ready
+                ? "服务器上已有新版本 \(newVersion)，是否去下载页更新？"
+                : "服务器上已有新版本 \(newVersion)，正在准备签名，可稍后到下载页更新。"
+            updatePrompt = UpdatePrompt(title: "发现新版本 \(newVersion)", message: message, downloadPage: page)
+        } catch {
+            // 更新检查失败不打扰用户
         }
     }
 

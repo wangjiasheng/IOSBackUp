@@ -1,4 +1,5 @@
 import Foundation
+import Contacts
 import Photos
 import UniformTypeIdentifiers
 import PhonoSyncCore
@@ -225,5 +226,82 @@ final class PhotoLibraryService: @unchecked Sendable {
         let base = trimmed.isEmpty ? "photo" : trimmed
         let allowed = CharacterSet(charactersIn: "/\\?%*|\"<>:")
         return base.components(separatedBy: allowed).joined(separator: "_")
+    }
+}
+
+// MARK: - 通讯录（电话号码）备份
+
+/// 一个联系人的姓名与所有电话号码
+struct ContactBackupItem: Codable, Sendable {
+    let name: String
+    let phones: [String]
+}
+
+/// 上传到服务器的通讯录备份报文（POST /photobackup/api/contacts）
+struct ContactsBackupPayload: Codable, Sendable {
+    let deviceName: String
+    let savedAt: Int64
+    let contactCount: Int
+    let phoneCount: Int
+    let contacts: [ContactBackupItem]
+}
+
+enum ContactsBackup {
+    static func requestAccess() async -> Bool {
+        await withCheckedContinuation { continuation in
+            CNContactStore().requestAccess(for: .contacts) { granted, _ in
+                continuation.resume(returning: granted)
+            }
+        }
+    }
+
+    /// 读取手机通讯录里的所有联系人及其全部电话号码。
+    static func collect(deviceName: String) throws -> ContactsBackupPayload {
+        let keys: [CNKeyDescriptor] = [
+            CNContactGivenNameKey as CNKeyDescriptor,
+            CNContactFamilyNameKey as CNKeyDescriptor,
+            CNContactMiddleNameKey as CNKeyDescriptor,
+            CNContactNicknameKey as CNKeyDescriptor,
+            CNContactOrganizationNameKey as CNKeyDescriptor,
+            CNContactPhoneNumbersKey as CNKeyDescriptor
+        ]
+        let request = CNContactFetchRequest(keysToFetch: keys)
+        var items: [ContactBackupItem] = []
+        try CNContactStore().enumerateContacts(with: request) { contact, _ in
+            let name = displayName(contact)
+            var seen = Set<String>()
+            var phones: [String] = []
+            for phone in contact.phoneNumbers {
+                let number = phone.value.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !number.isEmpty, seen.insert(number).inserted {
+                    phones.append(number)
+                }
+            }
+            if !name.isEmpty || !phones.isEmpty {
+                items.append(ContactBackupItem(name: name.isEmpty ? "未命名" : name, phones: phones))
+            }
+        }
+        items.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let phoneCount = items.reduce(0) { $0 + $1.phones.count }
+        return ContactsBackupPayload(
+            deviceName: deviceName,
+            savedAt: Int64(Date().timeIntervalSince1970 * 1000),
+            contactCount: items.count,
+            phoneCount: phoneCount,
+            contacts: items
+        )
+    }
+
+    private static func displayName(_ contact: CNContact) -> String {
+        let family = contact.familyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let given = contact.givenName.trimmingCharacters(in: .whitespacesAndNewlines)
+        var name = family + given
+        if name.isEmpty {
+            name = contact.organizationName.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if name.isEmpty {
+            name = contact.nickname.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return name
     }
 }
