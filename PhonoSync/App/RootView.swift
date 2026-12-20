@@ -350,7 +350,12 @@ struct LocalAlbumTabView: View {
     }
 
     private func loadAssets() {
-        guard state.access.canSync || state.access == .limited else { assets = []; loading = false; return }
+        var allowed = false
+        switch state.access {
+        case .full, .limited: allowed = true
+        default: allowed = false
+        }
+        guard allowed else { assets = []; loading = false; return }
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         var found: [PHAsset] = []
