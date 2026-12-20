@@ -1,6 +1,6 @@
 name: iOS Build
 
-# 没有 Mac 也能出包：公开仓库的 macOS runner 免费不限量。
+# 公开仓库的 macOS runner 免费不限量。
 # 产出未签名 PhonoSync-unsigned.ipa，在 Windows 上用 Sideloadly / AltStore
 # 以免费 Apple ID 签名后安装（7 天有效，需续签）。
 on:
@@ -32,6 +32,8 @@ jobs:
           swift --version
 
       - name: 编译（不签名）
+        id: build
+        shell: bash
         run: |
           set -o pipefail
           xcodebuild \
@@ -44,7 +46,21 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee build.log
+
+      - name: 失败时把错误写进注解
+        if: failure() && steps.build.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "--- error lines ---"
+          grep -E "error:|BUILD FAILED|fatal error|The following build commands failed|xcodebuild: error|The project named|does not contain a scheme|Missing package product" build.log | head -60 || true
+          grep -E "error:|xcodebuild: error|BUILD FAILED|The project named|does not contain a scheme|Missing package product" build.log \
+            | head -25 \
+            | while IFS= read -r line; do
+                clean=$(printf '%s' "$line" | tr '\n' ' ' | cut -c1-900)
+                echo "::error::$clean"
+              done
+          exit 1
 
       - name: 打包未签名 IPA
         run: |
